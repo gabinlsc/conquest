@@ -27,6 +27,7 @@
   "devDependencies": {
     "@conquest/shared": "workspace:*",
     "@types/pg": "^8.23.1",
+    "@vitest/coverage-v8": "5.1.0",
     "socket.io-client": "^4.8.4",
     "tsup": "^9.0.0",
     "tsx": "^4.23.15",

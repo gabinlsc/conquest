@@ -25,6 +25,10 @@ export default function MentionsLegales() {
         </li>
         <li>Polices Fredoka et Space Grotesk : SIL Open Font License, servies depuis ce site.</li>
         <li>
+          Drapeaux : graphismes <a href="https://github.com/jdecked/twemoji">Twemoji</a> (CC BY
+          4.0), via la police Twemoji Country Flags (licence MIT), servie depuis ce site.
+        </li>
+        <li>
           Code source :{' '}
           <a href="https://github.com/gabinlsc/conquest">github.com/gabinlsc/conquest</a>.
         </li>

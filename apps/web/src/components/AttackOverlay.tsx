@@ -4,6 +4,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type {
   AttackResult,
   AttackStartResponse,
+  ChoiceGameId,
+  ChoiceParams,
   City,
   MemoryParams,
   MiniGameId,
@@ -11,12 +13,13 @@ import type {
   ReflexParams,
   Supply,
 } from '@conquest/shared';
-import { QUIZ } from '@conquest/shared';
+import { CHOICE_GAME_IDS, CHOICE_RULES, QUIZ } from '@conquest/shared';
 import { ApiError, startAttack, submitAttack } from '@/lib/api';
 import { refreshProgress } from '@/lib/progress';
 import { sfx } from '@/lib/sound';
 import { Confetti } from './Confetti';
 import { Spark, Star } from './Decor';
+import { ChoiceGame } from './ChoiceGame';
 import { MemoryGame } from './MemoryGame';
 import { QuizGame } from './QuizGame';
 import { ReflexGame } from './ReflexGame';
@@ -59,8 +62,49 @@ const GAME_INFO: Record<MiniGameId, { emoji: string; title: string; text: string
       text: 'Reproduis la séquence, elle s’allonge à chaque manche.',
       color: 'bg-mint',
     },
+    flags: {
+      emoji: '🚩',
+      title: 'Drapeaux',
+      text: 'Reconnais un maximum de drapeaux du monde.',
+      color: 'bg-peach',
+    },
+    math: {
+      emoji: '🧮',
+      title: 'Calcul',
+      text: 'Additions, soustractions, multiplications : de tête !',
+      color: 'bg-banana',
+    },
+    colors: {
+      emoji: '🎨',
+      title: 'Couleurs',
+      text: 'Donne la couleur de l’encre, pas le mot écrit. Piège !',
+      color: 'bg-lilac',
+    },
+    compass: {
+      emoji: '🧭',
+      title: 'Boussole',
+      text: 'Quelle ville est la plus au nord, au sud, à l’est… ?',
+      color: 'bg-sky',
+    },
+    count: {
+      emoji: '🔴',
+      title: 'Comptage',
+      text: 'Compte les ronds d’une couleur, d’un coup d’œil.',
+      color: 'bg-mint',
+    },
   };
-const GAME_ORDER: MiniGameId[] = ['reflex', 'quiz', 'memory'];
+const GAME_ORDER: MiniGameId[] = [
+  'reflex',
+  'quiz',
+  'memory',
+  'flags',
+  'math',
+  'colors',
+  'compass',
+  'count',
+];
+const isChoice = (id: MiniGameId): id is ChoiceGameId =>
+  (CHOICE_GAME_IDS as readonly string[]).includes(id);
 
 function EffectLine({ result, cityName }: { result: AttackResult; cityName: string }) {
   const fx = result.effect;
@@ -116,18 +160,21 @@ function RewardLine({ result, supply }: { result: AttackResult; supply: Supply |
 /** Détail de la partie, propre à chaque épreuve (les statistiques viennent du serveur). */
 function GameStats({ result }: { result: AttackResult }) {
   const s = result.stats;
-  if (result.minigame === 'quiz') {
-    const answered = QUIZ.questions - (s['unanswered'] ?? 0);
+  if (result.minigame === 'quiz' || isChoice(result.minigame)) {
+    const total = isChoice(result.minigame)
+      ? CHOICE_RULES[result.minigame].questions
+      : QUIZ.questions;
+    const answered = total - (s['unanswered'] ?? 0);
     const mask = s['mask'] ?? 0;
     return (
       <>
         <p className="mt-2 text-sm font-medium text-ink/70">
-          {s['correct']} bonnes réponses sur {QUIZ.questions} · réponse moyenne{' '}
+          {s['correct']} bonnes réponses sur {total} · réponse moyenne{' '}
           {((s['avgAnswerMs'] ?? 0) / 1000).toFixed(1)} s
         </p>
         {/* Revue : une pastille par question (vert = juste, rouge = fausse, gris = sans réponse). */}
         <div className="mt-2 flex justify-center gap-1" aria-label="Revue des réponses">
-          {Array.from({ length: QUIZ.questions }, (_, i) => (
+          {Array.from({ length: total }, (_, i) => (
             <span
               key={i}
               className={`h-4 w-4 rounded-full border-2 border-ink ${
@@ -256,17 +303,17 @@ export function AttackOverlay({ city, onClose }: { city: City; onClose: () => vo
             <p className="text-center text-sm font-bold">
               Choisis ton épreuve : le score se transforme en influence.
             </p>
-            <div className="grid gap-3 sm:grid-cols-3">
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               {GAME_ORDER.map((g, i) => (
                 <button
                   key={g}
                   onClick={() => choose(g)}
-                  className={`card flex flex-col items-center gap-1 p-4 text-center transition hover:-translate-y-1 ${GAME_INFO[g].color} ${
-                    i === 0 ? '-rotate-1' : i === 1 ? 'rotate-1' : '-rotate-1'
+                  className={`card flex flex-col items-center gap-1 p-3 text-center transition hover:-translate-y-1 ${GAME_INFO[g].color} ${
+                    i % 2 === 0 ? '-rotate-1' : 'rotate-1'
                   }`}
                 >
-                  <span className="text-4xl">{GAME_INFO[g].emoji}</span>
-                  <span className="font-display text-xl font-bold">{GAME_INFO[g].title}</span>
+                  <span className="text-3xl">{GAME_INFO[g].emoji}</span>
+                  <span className="font-display text-lg font-bold">{GAME_INFO[g].title}</span>
                   <span className="text-xs font-medium leading-snug">{GAME_INFO[g].text}</span>
                 </button>
               ))}
@@ -288,7 +335,16 @@ export function AttackOverlay({ city, onClose }: { city: City; onClose: () => vo
 
         {phase.kind === 'playing' &&
           // key : une nouvelle partie remonte un composant neuf (état et horloge remis à zéro).
-          (phase.attack.minigame === 'quiz' ? (
+          (isChoice(phase.attack.minigame) ? (
+            <ChoiceGame
+              key={phase.attack.attackId}
+              id={phase.attack.minigame}
+              label={`${GAME_INFO[phase.attack.minigame].emoji} ${GAME_INFO[phase.attack.minigame].title}`}
+              params={phase.attack.params as ChoiceParams}
+              onFinish={finish}
+              onAbort={onClose}
+            />
+          ) : phase.attack.minigame === 'quiz' ? (
             <QuizGame
               key={phase.attack.attackId}
               params={phase.attack.params as QuizParams}

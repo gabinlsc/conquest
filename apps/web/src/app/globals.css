@@ -2,6 +2,15 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Drapeaux (épreuve « Drapeaux ») : Windows n'affiche pas les émojis de drapeaux, cette police les dessine.
+   Twemoji Country Flags (graphismes Twemoji, CC BY 4.0), chargée seulement quand un drapeau s'affiche. */
+@font-face {
+  font-family: 'Twemoji Country Flags';
+  font-display: swap;
+  unicode-range: U+1F1E6-1F1FF, U+1F3F4, U+E0062-E007F;
+  src: url(/fonts/twemoji-country-flags.woff2) format('woff2');
+}
+
 /* Polices auto-hébergées (SIL Open Font License, voir public/fonts/glsc/OFL.txt) */
 @font-face {
   font-family: 'Fredoka';

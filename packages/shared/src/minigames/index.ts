@@ -5,6 +5,7 @@ import type { MiniGame, MiniGameId, ValidationResult } from './types';
 export * from './rng';
 export * from './types';
 export * from './memory';
+export * from './choice';
 export * from './quiz';
 export * from './reflex';
 

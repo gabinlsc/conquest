@@ -1,4 +1,5 @@
 import { MINIGAME_IDS, SHARED_MINIGAMES, type MiniGame, type MiniGameId } from '@conquest/shared';
+import { makeChoiceGame } from './choice';
 import { quizGame } from './quiz';
 
 /**
@@ -8,6 +9,11 @@ import { quizGame } from './quiz';
 export const GAMES: Record<MiniGameId, MiniGame<unknown, unknown>> = {
   ...(SHARED_MINIGAMES as Record<'reflex' | 'memory', MiniGame<unknown, unknown>>),
   quiz: quizGame,
+  flags: makeChoiceGame('flags'),
+  math: makeChoiceGame('math'),
+  colors: makeChoiceGame('colors'),
+  compass: makeChoiceGame('compass'),
+  count: makeChoiceGame('count'),
 };
 
 export const isMiniGameId = (v: string): v is MiniGameId =>
@@ -16,3 +22,6 @@ export const isMiniGameId = (v: string): v is MiniGameId =>
 /** Épreuve tirée au sort quand le joueur ne choisit pas. */
 export const randomGame = (rnd: () => number = Math.random): MiniGameId =>
   MINIGAME_IDS[Math.floor(rnd() * MINIGAME_IDS.length)]!;
+
+/** Tous les identifiants réellement servis (tests : chaque id déclaré a un jeu). */
+export const MINIGAME_IDS_SERVER = Object.keys(GAMES) as MiniGameId[];

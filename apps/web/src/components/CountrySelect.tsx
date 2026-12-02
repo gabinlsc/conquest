@@ -35,6 +35,7 @@ export function CountrySelect({
       disabled={disabled}
       onChange={(e) => onChange(e.target.value)}
       className="field cursor-pointer"
+      aria-label="Ton pays"
     >
       <option value="">{placeholder}</option>
       {countries.map((c) => (

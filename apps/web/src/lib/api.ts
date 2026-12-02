@@ -121,3 +121,10 @@ export const claimMission = (id: string) =>
 /** Ravitaillement de la ville pour le joueur connecté (zone, multiplicateur d'influence, distance). */
 export const fetchSupply = (cityId: number, signal?: AbortSignal) =>
   getJson<Supply>(`/supply/${cityId}`, signal);
+
+// ---------- Mes données (RGPD) ----------
+
+/** Téléchargement direct (navigation) : le navigateur enregistre le fichier JSON. */
+export const EXPORT_URL = `${API}/me/export`;
+
+export const deleteAccount = (confirm: string) => request<void>('DELETE', '/me', { confirm });

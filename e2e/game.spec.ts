@@ -136,3 +136,15 @@ test('les épreuves à questions se jouent au clavier et sont validées par le s
   await expect(page.getByText(/bonnes réponses sur 14/)).toBeVisible();
   await expect(page.getByText('Partie non validée')).toBeHidden();
 });
+
+test('les cibles du front s’ouvrent dans leur propre fenêtre', async ({ page }) => {
+  await joinAsGuest(page, 'FR');
+  await page.getByRole('button', { name: 'Classements' }).click();
+  await page.getByRole('button', { name: 'Cibles du front' }).click();
+  await expect(page.getByRole('heading', { name: /Cibles/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /Classements/ })).toBeHidden();
+  // Base de test : 7 villes éloignées, aucune zone ennemie ne touche la France.
+  await expect(page.getByText(/Aucune ville ennemie au contact|pts\/h/).first()).toBeVisible({
+    timeout: 15_000,
+  });
+});

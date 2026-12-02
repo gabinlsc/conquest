@@ -229,3 +229,24 @@ export function seaMask(countries: FeatureCollection): Feature<Polygon> {
     geometry: { type: 'Polygon', coordinates: [outer, ...holes] },
   };
 }
+
+/**
+ * Cibles du front : les villes d'autres factions dont la zone touche celle d'une ville de ma faction. Ce sont
+ * exactement celles que je peux attaquer avec un ravitaillement à 100 % en avançant mon front.
+ */
+export function frontTargets(
+  edges: Float64Array,
+  ownerOf: (cityId: number) => number,
+  myFaction: number,
+): number[] {
+  const targets = new Set<number>();
+  for (let k = 0; k < edges.length; k += 6) {
+    const a = edges[k]!;
+    const b = edges[k + 1]!;
+    const oa = ownerOf(a);
+    const ob = ownerOf(b);
+    if (oa === myFaction && ob !== myFaction && ob !== 0) targets.add(b);
+    else if (ob === myFaction && oa !== myFaction && oa !== 0) targets.add(a);
+  }
+  return [...targets];
+}

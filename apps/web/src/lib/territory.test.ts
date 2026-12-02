@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { TERRITORY_KM, buildTerritory, frontLines, invMercY, mercY, seaMask } from './territory';
+import {
+  TERRITORY_KM,
+  buildTerritory,
+  frontLines,
+  frontTargets,
+  invMercY,
+  mercY,
+  seaMask,
+} from './territory';
 
 const km = (lon1: number, lat1: number, lon2: number, lat2: number) => {
   const r = (d: number) => (d * Math.PI) / 180;
@@ -75,6 +83,8 @@ describe('territoires', () => {
     const lines = frontLines(t.edges, (id) => owner.get(id) ?? 0, 10);
     expect(lines.features.length).toBeGreaterThan(0);
     expect(lines.features.every((f) => (f.properties as { mine: boolean }).mine)).toBe(true);
+    // Cibles : la ville espagnole qui touche le territoire français (Lleida), pas Madrid (trop loin).
+    expect(frontTargets(t.edges, (id) => owner.get(id) ?? 0, 10)).toEqual([8]);
     // Tout le monde dans la même faction : aucun front.
     expect(frontLines(t.edges, () => 10, 10).features).toHaveLength(0);
     // Une ville neutre ne forme pas de front.

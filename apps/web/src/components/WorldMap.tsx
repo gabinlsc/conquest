@@ -3,8 +3,8 @@
 import 'maplibre-gl/dist/maplibre-gl.css';
 import * as maplibregl from 'maplibre-gl';
 import type { Feature, FeatureCollection, Point } from 'geojson';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { Trophy } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Crosshair, Trophy } from 'lucide-react';
 import {
   tilesForBounds,
   type City,
@@ -14,6 +14,7 @@ import {
   type SeasonInfo,
   type Supply,
   type CityDelta,
+  type CityFeatureProps,
 } from '@conquest/shared';
 import {
   fetchCitiesGeoJson,
@@ -22,7 +23,8 @@ import {
   fetchSupply,
   fetchWorldOwners,
 } from '@/lib/api';
-import { frontLines } from '@/lib/territory';
+import { frontLines, frontTargets } from '@/lib/territory';
+import { TargetsPanel, type Target } from './TargetsPanel';
 import { useProgress } from '@/lib/progress';
 import { openPanel, togglePanel, usePanel } from '@/lib/panels';
 import { createRealtime, type ConnectionStatus, type RealtimeSocket } from '@/lib/realtime';
@@ -83,6 +85,11 @@ export default function WorldMap() {
   const knownRef = useRef<Map<number, { owner: number; ver: number }>>(new Map());
   /** Recalcule les fronts (après un changement de propriétaire ou de faction du joueur). */
   const frontsRef = useRef<(() => void) | null>(null);
+  /** Limites entre zones (territoires) et métadonnées des villes : servent aux « Cibles » du front. */
+  const edgesRef = useRef<Float64Array | null>(null);
+  const cityMetaRef = useRef<Map<number, CityFeatureProps>>(new Map());
+  /** Incrémenté à chaque recalcul des fronts : la liste des cibles se met à jour si elle est ouverte. */
+  const [frontTick, setFrontTick] = useState(0);
   const [selected, setSelected] = useState<City | null>(null);
   const [attempt, setAttempt] = useState(0);
   const { me, status: authStatus } = useAuth();
@@ -236,6 +243,7 @@ export default function WorldMap() {
         void src.setData(
           frontLines(edges, (id) => knownRef.current.get(id)?.owner ?? 0, myFactionRef.current),
         );
+        setFrontTick((t) => t + 1);
       }, 300);
     };
     frontsRef.current = scheduleFronts;
@@ -259,6 +267,7 @@ export default function WorldMap() {
         worker = null;
         if (!mapRef.current) return;
         edges = e.data.edges;
+        edgesRef.current = edges;
         map.addSource('territory', { type: 'geojson', data: e.data.cells });
         map.addLayer(
           {
@@ -471,6 +480,8 @@ export default function WorldMap() {
           // Pas de regroupement : à l'échelle du monde, ce sont les territoires qui parlent ; les villes
           // apparaissent de la plus peuplée à la plus petite à mesure qu'on zoome (POINT_OPACITY).
           map.addSource(SRC, { type: 'geojson', data: geojson });
+          for (const f of geojson.features)
+            cityMetaRef.current.set(f.id as number, f.properties as CityFeatureProps);
 
           map.addLayer({
             id: 'city-points',
@@ -659,6 +670,36 @@ export default function WorldMap() {
     return () => ctrl.abort();
   }, [selectedId, selectedOwner, myFaction]);
 
+  // Cibles du front (calculées seulement quand la fenêtre est ouverte, et à chaque changement de front).
+  const showTargets = panel === 'targets';
+  const targets = useMemo((): { list: Target[]; mine: number } | null => {
+    const edges = edgesRef.current;
+    if (!showTargets || !edges || myFaction === null) return null;
+    const ownerOf = (id: number) => knownRef.current.get(id)?.owner ?? 0;
+    let mine = 0;
+    for (const { owner } of knownRef.current.values()) if (owner === myFaction) mine++;
+    const list = frontTargets(edges, ownerOf, myFaction)
+      .map((id): Target | null => {
+        const meta = cityMetaRef.current.get(id);
+        const owner = factionsRef.current.get(ownerOf(id));
+        if (!meta || !owner) return null;
+        return {
+          id,
+          name: meta.label,
+          pop: meta.pop,
+          value: meta.value,
+          rarity: meta.rarity,
+          ownerName: owner.name,
+          ownerColor: owner.color,
+        };
+      })
+      .filter((t): t is Target => t !== null)
+      .sort((a, b) => b.value - a.value || b.pop - a.pop)
+      .slice(0, 30);
+    return { list, mine };
+    // frontTick : recalcul quand le front bouge (les données vivent dans des refs).
+  }, [showTargets, myFaction, frontTick]);
+
   // Règles d'affichage du bouton ; le serveur re-vérifie TOUT (faction, cooldown, saison).
   const myFactionId = me?.faction?.id ?? null;
   const attackAction: React.ComponentProps<typeof CityPanel>['action'] = !selected
@@ -726,6 +767,17 @@ export default function WorldMap() {
 
       <div className="absolute right-4 top-4 z-20 flex items-start gap-2">
         <SoundToggle />
+        {me?.faction && (
+          <button
+            onClick={() => togglePanel('targets')}
+            className="btn btn-coral"
+            aria-label="Cibles du front"
+            aria-expanded={showTargets}
+          >
+            <Crosshair className="h-4 w-4" strokeWidth={3} />
+            <span className="hidden sm:inline">Cibles</span>
+          </button>
+        )}
         <button
           onClick={() => togglePanel('board')}
           className="btn btn-lilac"
@@ -739,6 +791,15 @@ export default function WorldMap() {
       </div>
 
       {showBoard && <LeaderboardPanel now={now} onClose={() => openPanel(null)} />}
+      {showTargets && (
+        <TargetsPanel
+          targets={targets?.list ?? []}
+          myCities={targets?.mine ?? 0}
+          loading={!targets}
+          onPick={(id) => void select(id, true)}
+          onClose={() => openPanel(null)}
+        />
+      )}
 
       {seasonBanner && (
         <div className="card absolute left-1/2 top-24 z-30 -translate-x-1/2 -rotate-1 bg-mint px-5 py-3 text-center font-display text-lg font-bold">

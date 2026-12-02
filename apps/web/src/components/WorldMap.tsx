@@ -2,8 +2,9 @@
 
 import 'maplibre-gl/dist/maplibre-gl.css';
 import * as maplibregl from 'maplibre-gl';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { Trophy } from 'lucide-react';
+import type { Feature, FeatureCollection, Point } from 'geojson';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Crosshair, Trophy } from 'lucide-react';
 import {
   tilesForBounds,
   type City,
@@ -13,8 +14,17 @@ import {
   type SeasonInfo,
   type Supply,
   type CityDelta,
+  type CityFeatureProps,
 } from '@conquest/shared';
-import { fetchCitiesGeoJson, fetchCity, fetchSeason, fetchSupply } from '@/lib/api';
+import {
+  fetchCitiesGeoJson,
+  fetchCity,
+  fetchSeason,
+  fetchSupply,
+  fetchWorldOwners,
+} from '@/lib/api';
+import { frontLines, frontTargets } from '@/lib/territory';
+import { TargetsPanel, type Target } from './TargetsPanel';
 import { useProgress } from '@/lib/progress';
 import { openPanel, togglePanel, usePanel } from '@/lib/panels';
 import { createRealtime, type ConnectionStatus, type RealtimeSocket } from '@/lib/realtime';
@@ -37,6 +47,26 @@ maplibregl.setWorkerUrl('/maplibre/maplibre-gl-worker.mjs');
 
 const SRC = 'cities';
 
+/** Population minimale d'une ville affichée selon le zoom : les grandes d'abord, toutes à partir du zoom 7. */
+const POP_STEPS: [zoom: number, minPop: number][] = [
+  [1.5, 3_000_000],
+  [3, 1_000_000],
+  [4.5, 250_000],
+  [6, 60_000],
+  [7, 0],
+];
+export function minPopAt(zoom: number): number {
+  let min = POP_STEPS[0]![1];
+  for (const [z, pop] of POP_STEPS) if (zoom >= z) min = pop;
+  return min;
+}
+const POINT_OPACITY = [
+  'interpolate',
+  ['linear'],
+  ['zoom'],
+  ...POP_STEPS.flatMap(([z, pop]) => [z, ['case', ['>=', ['get', 'pop'], pop], 1, 0]]),
+] as unknown as maplibregl.ExpressionSpecification;
+
 type Status = 'loading' | 'ready' | 'error';
 
 export default function WorldMap() {
@@ -53,6 +83,13 @@ export default function WorldMap() {
   const [now, setNow] = useState(() => Date.now());
   // Dernière version connue de chaque ville : les messages plus anciens (instantané tardif, delta en retard) sont ignorés.
   const knownRef = useRef<Map<number, { owner: number; ver: number }>>(new Map());
+  /** Recalcule les fronts (après un changement de propriétaire ou de faction du joueur). */
+  const frontsRef = useRef<(() => void) | null>(null);
+  /** Limites entre zones (territoires) et métadonnées des villes : servent aux « Cibles » du front. */
+  const edgesRef = useRef<Float64Array | null>(null);
+  const cityMetaRef = useRef<Map<number, CityFeatureProps>>(new Map());
+  /** Incrémenté à chaque recalcul des fronts : la liste des cibles se met à jour si elle est ouverte. */
+  const [frontTick, setFrontTick] = useState(0);
   const [selected, setSelected] = useState<City | null>(null);
   const [attempt, setAttempt] = useState(0);
   const { me, status: authStatus } = useAuth();
@@ -191,11 +228,153 @@ export default function WorldMap() {
     let sourceReady = false;
     let tilesKey = '';
 
+    // ---- Territoires et fronts ----
+    // Une zone par ville (calculée dans un worker), colorée par la faction qui la tient ; les limites entre deux
+    // factions forment les fronts, et ceux de la faction du joueur sont mis en évidence.
+    let territoryReady = false;
+    let edges: Float64Array | null = null;
+    let frontTimer: ReturnType<typeof setTimeout> | undefined;
+    const scheduleFronts = () => {
+      if (!edges) return;
+      clearTimeout(frontTimer);
+      frontTimer = setTimeout(() => {
+        const src = map.getSource<maplibregl.GeoJSONSource>('fronts');
+        if (!src || !edges) return;
+        void src.setData(
+          frontLines(edges, (id) => knownRef.current.get(id)?.owner ?? 0, myFactionRef.current),
+        );
+        setFrontTick((t) => t + 1);
+      }, 300);
+    };
+    frontsRef.current = scheduleFronts;
+
     const paint = (id: number, owner: number) => {
       const color = owner ? factionsRef.current.get(owner)?.color : undefined;
       // `null` : aucune couleur -> retombe sur la couleur neutre de l'expression coalesce.
       map.setFeatureState({ source: SRC, id }, { color: color ?? null });
+      if (territoryReady)
+        map.setFeatureState({ source: 'territory', id }, { color: color ?? null });
+      scheduleFronts();
     };
+
+    let worker: Worker | null = null;
+    const startTerritory = (geojson: FeatureCollection<Point>) => {
+      worker = new Worker(new URL('../lib/territory.worker.ts', import.meta.url));
+      worker.onmessage = (
+        e: MessageEvent<{ cells: FeatureCollection; edges: Float64Array; sea: Feature | null }>,
+      ) => {
+        worker?.terminate();
+        worker = null;
+        if (!mapRef.current) return;
+        edges = e.data.edges;
+        edgesRef.current = edges;
+        map.addSource('territory', { type: 'geojson', data: e.data.cells });
+        map.addLayer(
+          {
+            id: 'territory-fill',
+            type: 'fill',
+            source: 'territory',
+            paint: {
+              'fill-color': ['coalesce', ['feature-state', 'color'], 'rgba(0,0,0,0)'],
+              'fill-antialias': false, // pas de liseré entre deux zones d'un même territoire
+              'fill-opacity': ['interpolate', ['linear'], ['zoom'], 1, 0.6, 5, 0.42, 9, 0.25],
+            },
+          },
+          'city-points',
+        );
+        map.addSource('fronts', {
+          type: 'geojson',
+          data: { type: 'FeatureCollection', features: [] },
+        });
+        map.addLayer(
+          {
+            id: 'fronts',
+            type: 'line',
+            source: 'fronts',
+            layout: { 'line-cap': 'round' },
+            paint: {
+              'line-color': '#111111',
+              'line-opacity': 0.55,
+              'line-width': ['interpolate', ['linear'], ['zoom'], 1, 0.4, 5, 1, 9, 1.8],
+            },
+          },
+          'city-points',
+        );
+        // Mon front : là où ma faction touche une autre faction (les villes à attaquer en priorité).
+        map.addLayer(
+          {
+            id: 'my-front',
+            type: 'line',
+            source: 'fronts',
+            filter: ['==', ['get', 'mine'], true],
+            layout: { 'line-cap': 'round' },
+            paint: {
+              'line-color': '#ff5a36',
+              'line-width': ['interpolate', ['linear'], ['zoom'], 1, 1.5, 5, 3, 9, 4.5],
+              'line-opacity': 0.9,
+            },
+          },
+          'city-points',
+        );
+        // La mer recouvre les zones côtières qui débordent sur l'océan ; les côtes sont redessinées par-dessus.
+        if (e.data.sea) {
+          // Pas de simplification : à petite échelle, elle rendrait les trous (les terres) invalides.
+          map.addSource('sea-mask', { type: 'geojson', data: e.data.sea, tolerance: 0 });
+          map.addLayer(
+            {
+              id: 'sea-mask',
+              type: 'fill',
+              source: 'sea-mask',
+              paint: { 'fill-color': '#b9e1ff' },
+            },
+            'city-points',
+          );
+          map.addLayer(
+            {
+              id: 'coasts',
+              type: 'line',
+              source: 'countries',
+              paint: {
+                'line-color': '#111111',
+                'line-opacity': 0.85,
+                'line-width': ['interpolate', ['linear'], ['zoom'], 1, 0.6, 8, 1.8],
+              },
+            },
+            'city-points',
+          );
+        }
+        territoryReady = true;
+        for (const [id, { owner }] of knownRef.current) {
+          const color = owner ? factionsRef.current.get(owner)?.color : undefined;
+          map.setFeatureState({ source: 'territory', id }, { color: color ?? null });
+        }
+        scheduleFronts();
+      };
+      worker.postMessage(
+        geojson.features.map((f) => ({
+          id: f.id as number,
+          lon: f.geometry.coordinates[0]!,
+          lat: f.geometry.coordinates[1]!,
+        })),
+      );
+    };
+
+    // Propriétaires de toutes les villes : au chargement, puis toutes les 20 s tant que la carte est dézoomée
+    // (de près, les mises à jour arrivent en temps réel par tuile).
+    const loadOwners = () =>
+      fetchWorldOwners(abort.signal).then(
+        (w) => {
+          for (const f of w.factions) factionsRef.current.set(f.id, f);
+          for (let i = 0; i < w.cities.length; i += 3) {
+            const rel = w.cities[i + 2]!;
+            applyEntry(w.cities[i]!, w.cities[i + 1]!, rel < 0 ? 0 : w.verBase + rel);
+          }
+        },
+        () => undefined,
+      );
+    const ownersTimer = setInterval(() => {
+      if (sourceReady && map.getZoom() < 5.5 && !document.hidden) void loadOwners();
+    }, 20_000);
     const applyEntry = (id: number, owner: number, ver: number) => {
       const known = knownRef.current.get(id);
       // Un instantané de secours (ver 0, venu de Postgres) ne remplace jamais une version réelle.
@@ -207,7 +386,7 @@ export default function WorldMap() {
     const syncTiles = (force = false) => {
       if (!sourceReady) return;
       let tiles: string[] = [];
-      // Zoom monde : les points sont regroupés en clusters, aucune couleur individuelle à afficher.
+      // Zoom monde : les couleurs viennent de /world/owners (rafraîchi toutes les 20 s), pas des tuiles.
       if (map.getZoom() >= 5.5) {
         const b = map.getBounds();
         tiles = tilesForBounds(b.getWest(), b.getSouth(), b.getEast(), b.getNorth());
@@ -298,57 +477,19 @@ export default function WorldMap() {
     map.on('load', () => {
       fetchCitiesGeoJson(abort.signal)
         .then((geojson) => {
-          // Clustering natif MapLibre sur la source GeoJSON ; au-delà de clusterMaxZoom,
-          // chaque ville devient un point individuel.
-          map.addSource(SRC, {
-            type: 'geojson',
-            data: geojson,
-            cluster: true,
-            clusterRadius: 48,
-            clusterMaxZoom: 6,
-          });
+          // Pas de regroupement : à l'échelle du monde, ce sont les territoires qui parlent ; les villes
+          // apparaissent de la plus peuplée à la plus petite à mesure qu'on zoome (POINT_OPACITY).
+          map.addSource(SRC, { type: 'geojson', data: geojson });
+          for (const f of geojson.features)
+            cityMetaRef.current.set(f.id as number, f.properties as CityFeatureProps);
 
-          map.addLayer({
-            id: 'clusters',
-            type: 'circle',
-            source: SRC,
-            filter: ['has', 'point_count'],
-            paint: {
-              'circle-color': [
-                'step',
-                ['get', 'point_count'],
-                '#c3a6ff',
-                50,
-                '#ffd84d',
-                300,
-                '#ff9478',
-              ],
-              'circle-opacity': 1,
-              'circle-radius': ['step', ['get', 'point_count'], 13, 20, 17, 100, 22, 400, 28],
-              'circle-stroke-color': '#111111',
-              'circle-stroke-opacity': 1,
-              'circle-stroke-width': 2.5,
-            },
-          });
-          map.addLayer({
-            id: 'cluster-count',
-            type: 'symbol',
-            source: SRC,
-            filter: ['has', 'point_count'],
-            layout: {
-              'text-field': ['get', 'point_count_abbreviated'],
-              'text-font': ['Open Sans Regular'],
-              'text-size': 12,
-              'text-allow-overlap': true,
-            },
-            paint: { 'text-color': '#111111' },
-          });
           map.addLayer({
             id: 'city-points',
             type: 'circle',
             source: SRC,
-            filter: ['!', ['has', 'point_count']],
             paint: {
+              'circle-opacity': POINT_OPACITY,
+              'circle-stroke-opacity': POINT_OPACITY,
               // Couleur data-driven : lue dans le feature-state (poussé depuis /world/state, puis par les deltas temps réel).
               'circle-color': ['coalesce', ['feature-state', 'color'], NEUTRAL_COLOR],
               'circle-radius': radiusExpression(),
@@ -359,7 +500,6 @@ export default function WorldMap() {
                 3.5,
                 1.4,
               ],
-              'circle-stroke-opacity': 1,
             },
           });
           map.addLayer({
@@ -367,7 +507,6 @@ export default function WorldMap() {
             type: 'symbol',
             source: SRC,
             minzoom: 4.5,
-            filter: ['!', ['has', 'point_count']],
             layout: {
               'text-field': ['get', 'label'],
               'text-font': ['Open Sans Regular'],
@@ -419,6 +558,8 @@ export default function WorldMap() {
           setStatus('ready');
           sourceReady = true;
           syncTiles(true);
+          void loadOwners();
+          startTerritory(geojson);
         })
         .catch((err: unknown) => {
           if (abort.signal.aborted) return;
@@ -427,35 +568,31 @@ export default function WorldMap() {
         });
     });
 
-    map.on('click', 'clusters', (e) => {
-      const feature = e.features?.[0];
-      if (!feature || feature.geometry.type !== 'Point') return;
-      const center = feature.geometry.coordinates as [number, number];
-      const clusterId = feature.properties['cluster_id'] as number;
-      (map.getSource(SRC) as maplibregl.GeoJSONSource)
-        .getClusterExpansionZoom(clusterId)
-        .then((zoom) => map.easeTo({ center, zoom: zoom + 0.5 }))
-        .catch(() => undefined);
-    });
-    map.on('click', 'city-points', (e) => {
-      const id = e.features?.[0]?.id;
-      if (typeof id === 'number') void select(id);
-    });
+    // Une ville n'est cliquable que si elle est affichée (les petites villes apparaissent en zoomant).
+    const shown = (f: maplibregl.MapGeoJSONFeature | undefined) =>
+      !!f && Number(f.properties['pop']) >= minPopAt(map.getZoom());
     map.on('click', (e) => {
-      if (!map.queryRenderedFeatures(e.point, { layers: ['city-points', 'clusters'] }).length) {
-        clearSelection();
-      }
+      const city = map
+        .queryRenderedFeatures(e.point, { layers: ['city-points'] })
+        .find((f) => shown(f));
+      if (typeof city?.id === 'number') return void select(city.id);
+      // Sinon : la zone cliquée (son territoire) désigne sa ville ; en pleine mer, on désélectionne.
+      const zone = map.getLayer('territory-fill')
+        ? map.queryRenderedFeatures(e.point, { layers: ['territory-fill'] })[0]
+        : undefined;
+      if (typeof zone?.id === 'number') void select(zone.id);
+      else clearSelection();
     });
-    for (const layer of ['clusters', 'city-points']) {
-      map.on('mouseenter', layer, () => (map.getCanvas().style.cursor = 'pointer'));
-      map.on('mouseleave', layer, () => {
-        map.getCanvas().style.cursor = '';
-        popup.remove();
-      });
-    }
+    map.on('mousemove', (e) => {
+      const over = map.getLayer('territory-fill')
+        ? map.queryRenderedFeatures(e.point, { layers: ['territory-fill'] }).length > 0
+        : false;
+      map.getCanvas().style.cursor = over ? 'pointer' : '';
+    });
+    map.on('mouseleave', 'city-points', () => popup.remove());
     map.on('mousemove', 'city-points', (e) => {
-      const f = e.features?.[0];
-      if (!f || f.geometry.type !== 'Point') return;
+      const f = e.features?.find((x) => shown(x));
+      if (!f || f.geometry.type !== 'Point') return void popup.remove();
       popup
         .setLngLat(f.geometry.coordinates as [number, number])
         .setText(
@@ -466,6 +603,10 @@ export default function WorldMap() {
 
     return () => {
       abort.abort();
+      clearInterval(ownersTimer);
+      clearTimeout(frontTimer);
+      worker?.terminate();
+      frontsRef.current = null;
       cancelAnimationFrame(waveRaf);
       rtRef.current = null;
       clearTimeout(moveTimer);
@@ -491,6 +632,7 @@ export default function WorldMap() {
   const factionId = me?.faction?.id ?? null;
   useEffect(() => {
     myFactionRef.current = factionId;
+    frontsRef.current?.(); // « mon front » suit la faction du joueur
     if (authStatus !== 'ready') return;
     const rt = rtRef.current;
     if (lastUserRef.current === undefined) {
@@ -527,6 +669,36 @@ export default function WorldMap() {
     fetchSupply(selectedId, ctrl.signal).then(setSupply, () => undefined);
     return () => ctrl.abort();
   }, [selectedId, selectedOwner, myFaction]);
+
+  // Cibles du front (calculées seulement quand la fenêtre est ouverte, et à chaque changement de front).
+  const showTargets = panel === 'targets';
+  const targets = useMemo((): { list: Target[]; mine: number } | null => {
+    const edges = edgesRef.current;
+    if (!showTargets || !edges || myFaction === null) return null;
+    const ownerOf = (id: number) => knownRef.current.get(id)?.owner ?? 0;
+    let mine = 0;
+    for (const { owner } of knownRef.current.values()) if (owner === myFaction) mine++;
+    const list = frontTargets(edges, ownerOf, myFaction)
+      .map((id): Target | null => {
+        const meta = cityMetaRef.current.get(id);
+        const owner = factionsRef.current.get(ownerOf(id));
+        if (!meta || !owner) return null;
+        return {
+          id,
+          name: meta.label,
+          pop: meta.pop,
+          value: meta.value,
+          rarity: meta.rarity,
+          ownerName: owner.name,
+          ownerColor: owner.color,
+        };
+      })
+      .filter((t): t is Target => t !== null)
+      .sort((a, b) => b.value - a.value || b.pop - a.pop)
+      .slice(0, 30);
+    return { list, mine };
+    // frontTick : recalcul quand le front bouge (les données vivent dans des refs).
+  }, [showTargets, myFaction, frontTick]);
 
   // Règles d'affichage du bouton ; le serveur re-vérifie TOUT (faction, cooldown, saison).
   const myFactionId = me?.faction?.id ?? null;
@@ -595,6 +767,17 @@ export default function WorldMap() {
 
       <div className="absolute right-4 top-4 z-20 flex items-start gap-2">
         <SoundToggle />
+        {me?.faction && (
+          <button
+            onClick={() => togglePanel('targets')}
+            className="btn btn-coral"
+            aria-label="Cibles du front"
+            aria-expanded={showTargets}
+          >
+            <Crosshair className="h-4 w-4" strokeWidth={3} />
+            <span className="hidden sm:inline">Cibles</span>
+          </button>
+        )}
         <button
           onClick={() => togglePanel('board')}
           className="btn btn-lilac"
@@ -608,6 +791,15 @@ export default function WorldMap() {
       </div>
 
       {showBoard && <LeaderboardPanel now={now} onClose={() => openPanel(null)} />}
+      {showTargets && (
+        <TargetsPanel
+          targets={targets?.list ?? []}
+          myCities={targets?.mine ?? 0}
+          loading={!targets}
+          onPick={(id) => void select(id, true)}
+          onClose={() => openPanel(null)}
+        />
+      )}
 
       {seasonBanner && (
         <div className="card absolute left-1/2 top-24 z-30 -translate-x-1/2 -rotate-1 bg-mint px-5 py-3 text-center font-display text-lg font-bold">

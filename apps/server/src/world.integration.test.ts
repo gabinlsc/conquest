@@ -18,6 +18,7 @@ import {
   type ReflexParams,
   type ServerToClientEvents,
   type TileSnapshot,
+  type WorldOwners,
 } from '@conquest/shared';
 import { buildApp } from './app';
 import { importGeonames } from './geonames/import';
@@ -83,6 +84,24 @@ describe.skipIf(!dbUrl || !redisUrl)('monde temps réel', () => {
       expect(await world.store.hydrateIfEmpty(pool)).toBe(false);
       const fr = await factionId('FR');
       expect(await world.store.redis.hget(K.owners, String(PARIS))).toBe(String(fr));
+    });
+  });
+
+  // ---------------------------------------------------------------- carte du monde (territoires)
+  describe('propriétaires de toutes les villes', () => {
+    it('renvoie chaque ville avec son propriétaire, sa version et les factions concernées', async () => {
+      const res = await app.inject({ url: '/api/world/owners' });
+      expect(res.statusCode).toBe(200);
+      const w = res.json<WorldOwners>();
+      expect(w.cities.length).toBe(7 * 3);
+      const fr = await factionId('FR');
+      const at = w.cities.indexOf(PARIS);
+      expect(at % 3).toBe(0);
+      expect(w.cities[at + 1]).toBe(fr);
+      expect(w.factions.some((f) => f.id === fr && /^#/.test(f.color))).toBe(true);
+      // Versions relatives : petites, et jamais inférieures à -1 (« jamais modifiée »).
+      for (let i = 2; i < w.cities.length; i += 3) expect(w.cities[i]).toBeGreaterThanOrEqual(-1);
+      expect(typeof w.verBase).toBe('number');
     });
   });
 

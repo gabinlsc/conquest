@@ -233,6 +233,15 @@ export class WorldStore {
    * Redonne à `toFaction(cityId)` toutes les villes détenues par une faction dissoute et efface son influence.
    * Retourne les villes modifiées (pour diffuser les deltas).
    */
+  /** Propriétaire et version de TOUTES les villes (carte du monde entière) : deux lectures de hash. */
+  async allOwners(): Promise<{ owners: Record<string, string>; vers: Record<string, string> }> {
+    const [owners, vers] = await Promise.all([
+      this.redis.hgetall(K.owners),
+      this.redis.hgetall(K.vers),
+    ]);
+    return { owners, vers };
+  }
+
   async reassignFaction(
     fromFaction: number,
     toFaction: (cityId: number) => number,

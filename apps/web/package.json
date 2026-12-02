@@ -7,11 +7,12 @@
     "build": "next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",
-    "test": "echo \"pas de tests web en phase 0\"",
+    "test": "vitest run",
     "predev": "node scripts/copy-maplibre-worker.mjs",
     "prebuild": "node scripts/copy-maplibre-worker.mjs"
   },
   "dependencies": {
+    "d3-delaunay": "6.0.4",
     "lucide-react": "^1.70.0",
     "maplibre-gl": "^6.17.0",
     "next": "^16.4.5",
@@ -21,11 +22,13 @@
   },
   "devDependencies": {
     "@conquest/shared": "workspace:*",
+    "@types/d3-delaunay": "6.0.4",
     "@types/geojson": "^7946.0.16",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "autoprefixer": "^10.6.2",
     "postcss": "^8.5.32",
-    "tailwindcss": "^3.4.19"
+    "tailwindcss": "^3.4.19",
+    "vitest": "5.1.0"
   }
 }

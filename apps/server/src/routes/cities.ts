@@ -7,6 +7,7 @@ import {
   type CityListResponse,
   type Country,
   type Rarity,
+  type WorldOwners,
   garrisonFor,
 } from '@conquest/shared';
 import type { Db } from '../db/pool';
@@ -62,6 +63,44 @@ interface GeoJsonCache {
   body: string;
   checkedAt: number;
   version: string;
+}
+
+interface OwnersRead {
+  cities: number[];
+  verBase: number;
+  factionIds: Set<number>;
+}
+
+async function ownersFromRedis(world: WorldServices): Promise<OwnersRead> {
+  const { owners, vers } = await world.store.allOwners();
+  let min = Infinity;
+  for (const v of Object.values(vers)) {
+    const n = Number(v);
+    if (n > 0 && n < min) min = n;
+  }
+  const verBase = Number.isFinite(min) ? min : 0;
+  const cities: number[] = [];
+  const factionIds = new Set<number>();
+  for (const [id, owner] of Object.entries(owners)) {
+    const o = Number(owner);
+    const v = Number(vers[id] ?? 0);
+    cities.push(Number(id), o, v > 0 ? v - verBase : -1); // -1 : jamais modifiée (version 0)
+    if (o) factionIds.add(o);
+  }
+  return { cities, verBase, factionIds };
+}
+
+async function ownersFromPg(db: Db): Promise<OwnersRead> {
+  const { rows } = await db.query<{ geonames_id: number; owner_faction_id: number | null }>(
+    'SELECT geonames_id, owner_faction_id FROM city_state',
+  );
+  const cities: number[] = [];
+  const factionIds = new Set<number>();
+  for (const r of rows) {
+    cities.push(r.geonames_id, r.owner_faction_id ?? 0, -1);
+    if (r.owner_faction_id) factionIds.add(r.owner_faction_id);
+  }
+  return { cities, verBase: 0, factionIds };
 }
 
 export function registerCityRoutes(
@@ -124,6 +163,31 @@ export function registerCityRoutes(
     reply.header('ETag', geoCache.etag).header('Cache-Control', 'public, max-age=300');
     if (req.headers['if-none-match'] === geoCache.etag) return reply.code(304).send();
     return reply.type('application/json').send(geoCache.body);
+  });
+
+  // ---- Propriétaires de toutes les villes (territoires de la carte du monde) ----
+  // Partagé entre tous les clients pendant 3 s : 1 000 joueurs qui ouvrent la carte = une lecture Redis.
+  let ownersCache: { at: number; body: string } | null = null;
+  api.get('/world/owners', async (_req, reply) => {
+    const now = Date.now();
+    if (!ownersCache || now - ownersCache.at > 3_000) {
+      // Redis (état chaud) ; s'il est indisponible ou échoue en cours de lecture, la copie Postgres.
+      const read =
+        (world?.store.isUp() ? await ownersFromRedis(world).catch(() => null) : null) ??
+        (await ownersFromPg(db));
+      const { cities: flat, verBase, factionIds } = read;
+      const factions = world
+        ? (await Promise.all([...factionIds].map((id) => world.factions.get(id)))).filter(
+            (f): f is NonNullable<typeof f> => f !== null,
+          )
+        : [];
+      ownersCache = {
+        at: now,
+        body: JSON.stringify({ cities: flat, verBase, factions } satisfies WorldOwners),
+      };
+    }
+    reply.header('Cache-Control', 'no-store');
+    return reply.type('application/json').send(ownersCache.body);
   });
 
   // ---- Liste / recherche paginée ----

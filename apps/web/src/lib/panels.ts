@@ -6,7 +6,7 @@ import { useSyncExternalStore } from 'react';
  * Une seule fenêtre ouverte à la fois : classements, progression, compte (et la fiche de ville, qui occupe le même
  * coin de l'écran). Ouvrir l'une ferme les autres ; Échap ferme tout.
  */
-export type PanelName = 'board' | 'progress' | 'account';
+export type PanelName = 'board' | 'progress' | 'account' | 'targets';
 
 let current: PanelName | null = null;
 const listeners = new Set<() => void>();

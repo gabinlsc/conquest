@@ -17,6 +17,7 @@ import type {
   MeResponse,
   ProgressDto,
   Supply,
+  WorldOwners,
 } from '@conquest/shared';
 
 /** Relatif par défaut : Caddy (prod) ou le rewrite Next (dev) route /api vers le serveur. */
@@ -128,3 +129,7 @@ export const fetchSupply = (cityId: number, signal?: AbortSignal) =>
 export const EXPORT_URL = `${API}/me/export`;
 
 export const deleteAccount = (confirm: string) => request<void>('DELETE', '/me', { confirm });
+
+/** Propriétaires de toutes les villes (territoires et fronts de la carte du monde). */
+export const fetchWorldOwners = (signal?: AbortSignal) =>
+  getJson<WorldOwners>('/world/owners', signal);

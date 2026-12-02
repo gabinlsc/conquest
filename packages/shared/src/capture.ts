@@ -203,6 +203,17 @@ export interface TileSnapshot {
   factions: Faction[];
 }
 
+/**
+ * Propriétaires de toutes les villes, pour colorer la carte du monde entière (territoires et fronts).
+ * `cities` est plat pour rester léger (≈ 34 000 villes) : [id, propriétaire (0 = neutre), version − verBase, …].
+ * Les versions sont de grands nombres proches les uns des autres : on n'envoie que l'écart à `verBase`.
+ */
+export interface WorldOwners {
+  cities: number[];
+  verBase: number;
+  factions: Faction[];
+}
+
 export interface GameEvent {
   id: number;
   type: 'capture';

@@ -9,9 +9,11 @@ import type {
   MiniGameId,
   QuizParams,
   ReflexParams,
+  Supply,
 } from '@conquest/shared';
 import { QUIZ } from '@conquest/shared';
 import { ApiError, startAttack, submitAttack } from '@/lib/api';
+import { refreshProgress } from '@/lib/progress';
 import { sfx } from '@/lib/sound';
 import { Confetti } from './Confetti';
 import { Spark, Star } from './Decor';
@@ -95,6 +97,22 @@ function EffectLine({ result, cityName }: { result: AttackResult; cityName: stri
   );
 }
 
+/** XP gagnée et effet du ravitaillement sur l'influence de cette partie. */
+function RewardLine({ result, supply }: { result: AttackResult; supply: Supply | null }) {
+  const penalty = supply && supply.factor < 1;
+  if (!result.xp && !penalty) return null;
+  return (
+    <p className="mt-2 flex flex-wrap justify-center gap-2 text-xs font-bold">
+      {!!result.xp && <span className="pill bg-banana">+{result.xp} XP</span>}
+      {penalty && (
+        <span className="pill bg-coral" title="Ville loin des villes de ta faction">
+          🚚 Loin du front : influence {supply.factor === 0.5 ? '÷ 2' : '÷ 4'}
+        </span>
+      )}
+    </p>
+  );
+}
+
 /** Détail de la partie, propre à chaque épreuve (les statistiques viennent du serveur). */
 function GameStats({ result }: { result: AttackResult }) {
   const s = result.stats;
@@ -158,6 +176,8 @@ async function submitWithRetry(attackId: string, input: unknown): Promise<Attack
 export function AttackOverlay({ city, onClose }: { city: City; onClose: () => void }) {
   const [phase, setPhase] = useState<Phase>({ kind: 'choose' });
   const attackIdRef = useRef<string | null>(null);
+  // Ravitaillement de la partie en cours (figé au lancement), rappelé sur l'écran de résultat.
+  const supplyRef = useRef<Supply | null>(null);
   // Une « manche » = une partie : chaque choix d'épreuve incrémente le compteur et déclenche UN démarrage.
   const [launch, setLaunch] = useState<{ n: number; choice: Choice } | null>(null);
 
@@ -179,7 +199,9 @@ export function AttackOverlay({ city, onClose }: { city: City; onClose: () => vo
       (attack) => {
         if (cancelled) return;
         attackIdRef.current = attack.attackId;
+        supplyRef.current = attack.supply;
         setPhase({ kind: 'playing', attack });
+        void refreshProgress(); // un point d'énergie dépensé
       },
       (err: unknown) => {
         if (cancelled) return;
@@ -204,6 +226,7 @@ export function AttackOverlay({ city, onClose }: { city: City; onClose: () => vo
         else if (result.effect?.captured) sfx.capture();
         else sfx.win();
         setPhase({ kind: 'result', result });
+        void refreshProgress(); // XP, énergie et missions ont changé
       },
       (err: unknown) =>
         setPhase({
@@ -318,6 +341,7 @@ export function AttackOverlay({ city, onClose }: { city: City; onClose: () => vo
                   </p>
                   <GameStats result={phase.result} />
                   <EffectLine result={phase.result} cityName={city.name} />
+                  <RewardLine result={phase.result} supply={supplyRef.current} />
                 </>
               ) : (
                 <>

@@ -225,6 +225,32 @@ export const MIGRATIONS: Migration[] = [
       CREATE INDEX users_bot_idx ON users (id) WHERE is_bot;
     `,
   },
+  {
+    id: '007_progression',
+    sql: `
+      -- Progression du joueur : expérience (niveau calculé) et énergie, rechargée à la lecture
+      -- (energy = valeur stockée à energy_at ; voir energyAt dans @conquest/shared).
+      ALTER TABLE users ADD COLUMN xp integer NOT NULL DEFAULT 0 CHECK (xp >= 0);
+      ALTER TABLE users ADD COLUMN energy integer NOT NULL DEFAULT 20 CHECK (energy >= 0);
+      ALTER TABLE users ADD COLUMN energy_at timestamptz NOT NULL DEFAULT now();
+
+      -- Ravitaillement figé au lancement de la partie (le front peut bouger pendant les 30 s de jeu).
+      ALTER TABLE attacks ADD COLUMN supply_zone text CHECK (supply_zone IN ('home', 'front', 'far', 'remote'));
+      ALTER TABLE attacks ADD COLUMN supply_factor real NOT NULL DEFAULT 1 CHECK (supply_factor > 0 AND supply_factor <= 1);
+      ALTER TABLE attacks ADD COLUMN xp integer NOT NULL DEFAULT 0;
+      -- Missions du jour : attaques d'un joueur sur une journée (heure de Paris).
+      CREATE INDEX attacks_user_submitted_idx ON attacks (user_id, submitted_at) WHERE status = 'submitted';
+
+      -- Missions réclamées (les missions elles-mêmes sont recalculées : rien d'autre à stocker).
+      CREATE TABLE mission_claims (
+        user_id    uuid NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+        day        date NOT NULL,
+        mission_id text NOT NULL,
+        claimed_at timestamptz NOT NULL DEFAULT now(),
+        PRIMARY KEY (user_id, day, mission_id)
+      );
+    `,
+  },
 ];
 
 const LOCK_KEY = 727_001; // verrou advisory : un seul process migre à la fois

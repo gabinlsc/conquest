@@ -11,8 +11,10 @@ import {
   type Faction,
   type GameEvent,
   type SeasonInfo,
+  type Supply,
 } from '@conquest/shared';
-import { fetchCitiesGeoJson, fetchCity, fetchSeason } from '@/lib/api';
+import { fetchCitiesGeoJson, fetchCity, fetchSeason, fetchSupply } from '@/lib/api';
+import { useProgress } from '@/lib/progress';
 import { createRealtime, type ConnectionStatus, type RealtimeSocket } from '@/lib/realtime';
 import { NEUTRAL_COLOR, baseStyle, radiusExpression } from '@/lib/mapStyle';
 import { CityPanel } from './CityPanel';
@@ -23,6 +25,7 @@ import { Toasts } from './Toasts';
 import { sfx, unlockAudio } from '@/lib/sound';
 import { SearchBox } from './SearchBox';
 import { AccountMenu } from './AccountMenu';
+import { ProgressHud } from './ProgressHud';
 import { AttackOverlay } from './AttackOverlay';
 import { useAuth } from './AuthProvider';
 import { OnboardingModal } from './OnboardingModal';
@@ -487,6 +490,21 @@ export default function WorldMap() {
 
   const owner = selected?.ownerFaction ?? undefined;
 
+  // Ravitaillement de la ville sélectionnée (joueur avec faction) : rechargé quand la sélection ou sa faction change,
+  // et quand le propriétaire de la ville change (une prise peut rapprocher ou éloigner le front).
+  const progress = useProgress();
+  const [supply, setSupply] = useState<Supply | null>(null);
+  const selectedId = selected?.id ?? null;
+  const selectedOwner = selected?.ownerFactionId ?? null;
+  const myFaction = me?.faction?.id ?? null;
+  useEffect(() => {
+    setSupply(null);
+    if (selectedId === null || myFaction === null) return;
+    const ctrl = new AbortController();
+    fetchSupply(selectedId, ctrl.signal).then(setSupply, () => undefined);
+    return () => ctrl.abort();
+  }, [selectedId, selectedOwner, myFaction]);
+
   // Règles d'affichage du bouton ; le serveur re-vérifie TOUT (faction, cooldown, saison).
   const myFactionId = me?.faction?.id ?? null;
   const attackAction: React.ComponentProps<typeof CityPanel>['action'] = !selected
@@ -562,6 +580,7 @@ export default function WorldMap() {
           <Trophy className="h-4 w-4" strokeWidth={3} />
           <span className="hidden sm:inline">Classements</span>
         </button>
+        {me?.user && me.faction && <ProgressHud />}
         <AccountMenu onPlay={() => setForceOnboarding(true)} />
       </div>
 
@@ -604,7 +623,14 @@ export default function WorldMap() {
       )}
 
       {selected && (
-        <CityPanel city={selected} owner={owner} onClose={clearSelection} action={attackAction} />
+        <CityPanel
+          city={selected}
+          owner={owner}
+          onClose={clearSelection}
+          action={attackAction}
+          supply={supply}
+          {...(progress ? { energy: progress.energy } : {})}
+        />
       )}
       <LiveFeed
         events={events}

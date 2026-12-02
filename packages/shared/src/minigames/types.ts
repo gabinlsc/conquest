@@ -59,6 +59,7 @@ export function ratingFor(score: number, maxScore: number): Rating {
 }
 
 import type { AttackEffect } from '../capture';
+import type { EnergyState, Supply } from '../progression';
 
 // ---------- Contrats d'API des attaques ----------
 
@@ -70,6 +71,10 @@ export interface AttackStartResponse<Params = unknown> {
   durationMs: number;
   params: Params;
   city: { id: number; name: string };
+  /** Ravitaillement figé au lancement : multiplie l'influence gagnée. */
+  supply: Supply;
+  /** Énergie restante après cette attaque. */
+  energy: EnergyState;
 }
 
 export interface AttackResult {
@@ -82,4 +87,6 @@ export interface AttackResult {
   maxScore: number;
   rating: Rating;
   stats: Record<string, number>;
+  /** Expérience gagnée (0 tant que l'effet n'est pas appliqué). */
+  xp?: number;
 }

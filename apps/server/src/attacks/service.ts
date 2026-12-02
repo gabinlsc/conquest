@@ -1,7 +1,12 @@
 import { createHmac, randomUUID } from 'node:crypto';
 import {
+  energyAt,
   evaluateAttempt,
+  levelForXp,
+  maxEnergyFor,
   ratingFor,
+  spendEnergy,
+  type Supply,
   type AttackResult,
   type AttackStartResponse,
   type MiniGameId,
@@ -31,6 +36,8 @@ export async function startAttack(
   secret: string,
   userId: string,
   input: { cityId: number; minigame?: MiniGameId | undefined },
+  /** Ravitaillement de la ville visée pour cette faction (absent : 100 %, ex. tests sans monde). */
+  supply?: (factionId: number, homeCountry: string | null) => Promise<Supply>,
 ): Promise<AttackStartResponse> {
   const client = await db.connect();
   try {
@@ -43,14 +50,21 @@ export async function startAttack(
       city_name: string | null;
       last_ms: number | null;
       hourly: number;
+      country_code: string | null;
+      xp: number;
+      energy: number;
+      energy_at: Date;
+      now: Date;
     }>(
       `SELECT m.faction_id,
               c.name AS city_name,
+              usr.country_code, usr.xp, usr.energy, usr.energy_at, clock_timestamp() AS now,
               (SELECT extract(epoch FROM clock_timestamp() - max(started_at)) * 1000
                  FROM attacks WHERE user_id = $1) AS last_ms,
               (SELECT count(*)::int FROM attacks
                  WHERE user_id = $1 AND started_at > now() - interval '1 hour') AS hourly
        FROM (SELECT $1::uuid AS user_id) u
+       JOIN users usr ON usr.id = u.user_id
        LEFT JOIN faction_members m ON m.user_id = u.user_id
        LEFT JOIN cities c ON c.geonames_id = $2`,
       [userId, input.cityId],
@@ -66,6 +80,33 @@ export async function startAttack(
       throw new AppError(429, 'limite horaire atteinte', 'hourly_limit');
     }
 
+    // Énergie : une attaque coûte un point, même abandonnée (relancer pour tomber sur une autre épreuve se paie).
+    const now = row.now.getTime();
+    const max = maxEnergyFor(levelForXp(row.xp));
+    const before = energyAt(row.energy, row.energy_at.getTime(), now, max);
+    if (before.value < 1) {
+      const wait = Math.ceil(((before.nextAt ?? now) - now) / 1000);
+      throw new AppError(
+        429,
+        `plus d’énergie : prochain point dans ${Math.floor(wait / 60)} min ${String(wait % 60).padStart(2, '0')} s`,
+        'no_energy',
+      );
+    }
+    const spent = spendEnergy(row.energy, row.energy_at.getTime(), now, max, 1);
+    await client.query('UPDATE users SET energy = $2, energy_at = $3 WHERE id = $1', [
+      userId,
+      spent.stored,
+      new Date(spent.storedAt),
+    ]);
+    const energy = energyAt(spent.stored, spent.storedAt, now, max);
+
+    // Ravitaillement figé maintenant : c'est la carte que le joueur voyait en choisissant sa cible.
+    const sup: Supply = supply
+      ? await supply(row.faction_id, row.country_code?.trim() ?? null).catch(
+          (): Supply => ({ zone: 'front', factor: 1, nearestKm: null }), // Redis indisponible : pas de pénalité
+        )
+      : { zone: 'home', factor: 1, nearestKm: 0 };
+
     // Une partie encore ouverte (page rechargée, onglet fermé) est abandonnée.
     await client.query(
       `UPDATE attacks SET status = 'abandoned' WHERE user_id = $1 AND status = 'started'`,
@@ -77,9 +118,9 @@ export async function startAttack(
     const attackId = randomUUID();
     const seed = deriveSeed(secret, attackId);
     await client.query(
-      `INSERT INTO attacks (id, user_id, faction_id, city_id, minigame, seed, status)
-       VALUES ($1, $2, $3, $4, $5, $6, 'started')`,
-      [attackId, userId, row.faction_id, input.cityId, minigame, seed],
+      `INSERT INTO attacks (id, user_id, faction_id, city_id, minigame, seed, status, supply_zone, supply_factor)
+       VALUES ($1, $2, $3, $4, $5, $6, 'started', $7, $8)`,
+      [attackId, userId, row.faction_id, input.cityId, minigame, seed, sup.zone, sup.factor],
     );
     await client.query('COMMIT');
 
@@ -91,6 +132,8 @@ export async function startAttack(
       durationMs: game.durationMs,
       params: game.generate(seed),
       city: { id: input.cityId, name: row.city_name },
+      supply: sup,
+      energy,
     };
   } catch (err) {
     await client.query('ROLLBACK');
@@ -110,6 +153,7 @@ interface AttackRow {
   validated: boolean | null;
   stats: Record<string, number> | null;
   elapsed_ms: number;
+  xp?: number;
 }
 
 const toResult = (r: AttackRow): AttackResult => ({
@@ -120,6 +164,7 @@ const toResult = (r: AttackRow): AttackResult => ({
   maxScore: r.max_score ?? 0,
   rating: ratingFor(r.score ?? 0, r.max_score ?? 0),
   stats: r.stats ?? {},
+  xp: r.xp ?? 0,
 });
 
 /**
@@ -194,7 +239,7 @@ export async function getAttack(
   attackId: string,
 ): Promise<AttackResult & { status: AttackRow['status'] }> {
   const { rows } = await db.query<AttackRow>(
-    `SELECT id, minigame, seed, status, score, max_score, validated, stats, 0 AS elapsed_ms
+    `SELECT id, minigame, seed, status, score, max_score, validated, stats, xp, 0 AS elapsed_ms
      FROM attacks WHERE id = $1 AND user_id = $2`,
     [attackId, userId],
   );

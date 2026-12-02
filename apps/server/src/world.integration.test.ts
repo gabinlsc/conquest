@@ -35,6 +35,9 @@ const SANT_CUGAT = 3128760; // ES, valeur 3 -> garnison 100
 const PARIS = 2988507;
 const BERLIN = 2950159;
 const TOKYO = 1850147;
+const LYON = 2996944; // à 390 km de Paris
+const MARSEILLE = 2995469; // à 330 km de Sant Cugat : sur le front
+
 
 type ClientSocket = Socket<ServerToClientEvents, ClientToServerEvents>;
 
@@ -313,6 +316,9 @@ describe.skipIf(!dbUrl || !redisUrl)('monde temps réel', () => {
       y: t.y,
     })),
   });
+  /** Le Japon tient Marseille : ses attaques sur Sant Cugat sont sur le front (ravitaillement à 100 %). */
+  const jpFront = async () =>
+    world.store.redis.hset(K.owners, MARSEILLE, await factionId('JP'));
   /** Joue (et gagne) une partie complète sur une ville ; antidate le démarrage pour simuler 31 s de jeu. */
   async function playAttack(p: Player, cityId: number): Promise<LightMyRequestResponse> {
     await pool.query(`UPDATE attacks SET started_at = started_at - interval '10 seconds'`);
@@ -332,6 +338,7 @@ describe.skipIf(!dbUrl || !redisUrl)('monde temps réel', () => {
       const jp = await factionId('JP');
       await world.store.redis.del(K.city(SANT_CUGAT));
       await world.store.redis.hset(K.owners, SANT_CUGAT, es);
+      await jpFront();
 
       const p1 = await newPlayer('JP');
       const r1 = await playAttack(p1, SANT_CUGAT);
@@ -397,6 +404,7 @@ describe.skipIf(!dbUrl || !redisUrl)('monde temps réel', () => {
       const es = await factionId('ES');
       await world.store.redis.del(K.city(SANT_CUGAT));
       await world.store.redis.hset(K.owners, SANT_CUGAT, es);
+      await jpFront();
 
       const near = await client();
       const far = await client();
@@ -428,6 +436,7 @@ describe.skipIf(!dbUrl || !redisUrl)('monde temps réel', () => {
       const de = await factionId('DE');
       await world.store.redis.del(K.city(PARIS));
       await world.store.redis.hset(K.owners, PARIS, await factionId('FR'));
+      await world.store.redis.hset(K.owners, LYON, de); // l'Allemagne attaque Paris depuis le front
       const spectator = await client(); // aucun cookie
       const ev = waitEvent(spectator, (e) => e.cityId === PARIS);
       const attackers = await Promise.all([
@@ -542,6 +551,7 @@ describe.skipIf(!dbUrl || !redisUrl)('monde temps réel', () => {
       const jp = await factionId('JP');
       await world.store.redis.del(K.city(SANT_CUGAT));
       await world.store.redis.hset(K.owners, SANT_CUGAT, es);
+      await jpFront();
       while ((await world.store.persistDirty(pool)) > 0);
 
       const p1 = await newPlayer('JP');

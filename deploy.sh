@@ -16,6 +16,10 @@
 #
 # Variables : DOMAIN (requis) · BRANCH (main) · INSTALL_DIR (/opt/conquest)
 #             DISABLE_HOST_WEBSERVER=1 (arrête et désactive nginx/apache de l'hôte)
+
+# Tout le script est entre { … } : bash le lit donc EN ENTIER avant de l'exécuter. Indispensable avec
+# `curl … | bash`, sinon une commande qui lit l'entrée standard (docker compose exec…) avale la suite du script.
+{
 set -euo pipefail
 
 REPO="${REPO:-gabinlsc/conquest}"
@@ -330,7 +334,7 @@ done
 
 # Import GeoNames au premier déploiement uniquement (idempotent, ne touche pas à la propriété des villes).
 log "Import des villes GeoNames (ignoré si déjà fait)…"
-compose exec -T server node dist/cli/import-geonames.js --if-empty
+compose exec -T server node dist/cli/import-geonames.js --if-empty </dev/null
 compose ps
 
 DOMAIN_FINAL="$(grep '^DOMAIN=' "$ENV_FILE" | cut -d= -f2)"
@@ -349,3 +353,5 @@ if grep -q '^MONITORING=1' "$ENV_FILE"; then
   log "Grafana : ssh -L 3030:127.0.0.1:$gp <utilisateur>@<serveur> puis http://localhost:3030 (admin / $(grep '^GRAFANA_PASSWORD=' "$ENV_FILE" | cut -d= -f2))"
 fi
 docker image prune -f >/dev/null 2>&1 || true
+exit 0
+}

@@ -5,6 +5,7 @@ import { migrate } from './db/migrations';
 import { purgeExpiredSessions } from './auth/session';
 import { AntiCheatService } from './anticheat/service';
 import { EffectService } from './attacks/effects';
+import { fileResultSink } from './glsc/results';
 import { BotService } from './bots/service';
 import { Metrics } from './metrics';
 import { EventService } from './events/service';
@@ -47,7 +48,10 @@ async function main(): Promise<void> {
     seasons,
     anticheat,
     metrics,
+    ...(env.RESULTS_FILE ? { results: fileResultSink(env.RESULTS_FILE) } : {}),
   });
+  if (env.PROFILES_URL) console.log('[glsc] profils des jeux de glsc.fr activés');
+  if (env.RESULTS_FILE) console.log(`[glsc] résultats -> ${env.RESULTS_FILE}`);
   const world = { store, geo, factions, effects, events, leaderboards, seasons, anticheat };
   await seasons.refresh(); // crée la première saison au tout premier démarrage
 

@@ -6,6 +6,7 @@ import { ApiError, createGuest, patchMe } from '@/lib/api';
 import { useAuth } from './AuthProvider';
 import { CountrySelect } from './CountrySelect';
 import { Blob, Spark, Star } from './Decor';
+import { GlscProfileLink } from './GlscProfile';
 
 const PROVIDER_LABEL: Record<OAuthProvider, string> = { google: 'Google', discord: 'Discord' };
 
@@ -93,6 +94,19 @@ export function OnboardingModal({ mode, onClose }: Props) {
               {mode === 'guest' ? 'Jouer en invité' : 'Valider'}
             </button>
           </div>
+
+          {mode === 'guest' && me?.glsc && (
+            <div className="mt-4 border-t-3 border-dashed border-ink pt-4">
+              <p className="mb-2 text-center text-xs font-bold uppercase tracking-wide">
+                Tu as un profil glsc.fr ?
+              </p>
+              <GlscProfileLink glsc={me.glsc} />
+              <p className="mt-2 text-center text-xs font-medium text-ink/70">
+                Le même que sur +4, Le Président ou Petit Bac : connecte-toi, reviens ici, et tes
+                villes prises comptent dans le classement de games.glsc.fr.
+              </p>
+            </div>
+          )}
 
           {mode === 'guest' && providers.length > 0 && (
             <div className="mt-4 border-t-3 border-dashed border-ink pt-4">

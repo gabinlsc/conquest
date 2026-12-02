@@ -43,6 +43,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     void refresh();
   }, [refresh]);
 
+  // Profil glsc.fr ouvert dans un autre onglet (création ou récupération) : au retour sur la carte, on revérifie,
+  // et le serveur connecte automatiquement le joueur à son profil.
+  const waitingForProfile = me?.glsc ? !me.glsc.linked : false;
+  useEffect(() => {
+    if (!waitingForProfile) return;
+    const onFocus = () => void refresh();
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
+  }, [waitingForProfile, refresh]);
+
   const value = useMemo(() => ({ status, me, refresh }), [status, me, refresh]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

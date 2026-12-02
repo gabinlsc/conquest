@@ -56,6 +56,14 @@ export const serverEnvSchema = z.object({
     .optional()
     .or(z.literal('').transform(() => undefined)),
 
+  /**
+   * Profils des jeux de glsc.fr (service « profiles », adresse interne, ex. http://profiles:3301) : un joueur connecté
+   * à son profil sur games.glsc.fr l'est aussi ici (cookie glsc_sid posé sur *.glsc.fr). Absent : fonction désactivée.
+   */
+  PROFILES_URL: optionalString.pipe(url(['http', 'https']).optional()),
+  /** Fichier où ajouter chaque attaque terminée (JSONL, lu par la sonde des classements de games.glsc.fr). */
+  RESULTS_FILE: optionalString,
+
   // OAuth (Phase 2) : optionnels, le provider est désactivé s'il n'est pas configuré.
   GOOGLE_CLIENT_ID: optionalString,
   GOOGLE_CLIENT_SECRET: optionalString,

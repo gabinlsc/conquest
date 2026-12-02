@@ -6,6 +6,7 @@ import { OAUTH_PROVIDERS, colorForKey, type ClanSummary, type MyFaction } from '
 import { ApiError, createClan, joinClan, leaveClan, listClans, logout, patchMe } from '@/lib/api';
 import { useAuth } from './AuthProvider';
 import { CountrySelect } from './CountrySelect';
+import { GlscLeaderboardLink, GlscProfileLink } from './GlscProfile';
 
 const errMsg = (e: unknown) => (e instanceof ApiError ? e.message : 'Erreur réseau, réessaie.');
 
@@ -77,7 +78,11 @@ function Drawer({
         <div>
           <p className="font-display text-xl font-bold">{user.displayName}</p>
           <span className="pill bg-mint">
-            {user.kind === 'guest' ? 'Compte invité' : 'Compte connecté'}
+            {me.glsc?.linked
+              ? 'Profil glsc.fr ✓'
+              : user.kind === 'guest'
+                ? 'Compte invité'
+                : 'Compte connecté'}
           </span>
         </div>
         <button aria-label="Fermer" onClick={onClose} className="btn !p-1">
@@ -117,6 +122,20 @@ function Drawer({
               </a>
             ))}
           </div>
+        </section>
+      )}
+
+      {me.glsc && (
+        <section className="space-y-2 border-t-3 border-dashed border-ink pt-3">
+          <h3 className="text-sm uppercase tracking-wide">Jeux de glsc.fr</h3>
+          {!me.glsc.linked && (
+            <p className="text-xs font-medium text-ink/70">
+              Connecte-toi à ton profil (le même que sur +4 ou Le Président) puis reviens : ta
+              progression est gardée et tes villes prises comptent au classement.
+            </p>
+          )}
+          <GlscProfileLink glsc={me.glsc} />
+          <GlscLeaderboardLink />
         </section>
       )}
 

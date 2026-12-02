@@ -20,6 +20,8 @@ import type { SeasonService } from '../seasons/service';
 import type { CityIndex } from '../world/geo';
 import type { FactionDirectory } from '../world/factions';
 import type { WorldStore } from '../world/store';
+import { glscPidOf } from '../auth/users';
+import { isRandomGuestName, type ResultSink } from '../glsc/results';
 
 /** Sortie vers les clients temps réel (implémentée par la passerelle Socket.IO). */
 export interface Publisher {
@@ -76,6 +78,8 @@ export class EffectService {
       seasons?: SeasonService;
       anticheat?: AntiCheatService;
       metrics?: Metrics;
+      /** Classements de games.glsc.fr : reçoit chaque attaque appliquée (RESULTS_FILE). */
+      results?: ResultSink;
     },
   ) {}
 
@@ -165,11 +169,13 @@ export class EffectService {
       }
     }
 
-    await db.query(
+    const applied = await db.query(
       `UPDATE attacks SET effect = $2, applied_at = now(), points = $3, season_id = $4
        WHERE id = $1 AND applied_at IS NULL`,
       [attackId, JSON.stringify(effect), points, seasonId],
     );
+    // Une seule ligne par attaque, même rejouée après une panne (seul le premier UPDATE la marque appliquée).
+    if (applied.rowCount) void this.recordResult(a, res.captured, points);
 
     const faction = await factions.get(res.owner);
     if (res.captured && faction) {
@@ -205,6 +211,34 @@ export class EffectService {
       });
     }
     return effect;
+  }
+
+  /** Ligne de résultat pour les classements de games.glsc.fr. Jamais les bots, ni les pseudos d'invité tirés au hasard. */
+  private async recordResult(a: AttackRow, captured: boolean, points: number): Promise<void> {
+    const { db, results } = this.deps;
+    if (!results || a.is_bot || !a.display_name) return;
+    try {
+      const pid = await glscPidOf(db, a.user_id);
+      if (!pid && isRandomGuestName(a.display_name)) return;
+      results({
+        v: 1,
+        t: Math.floor(Date.now() / 1000),
+        game: 'conquest',
+        mode: a.minigame,
+        players: [
+          {
+            name: a.display_name,
+            ...(pid ? { pid } : {}),
+            bot: false,
+            rank: 1,
+            won: captured,
+            score: points,
+          },
+        ],
+      });
+    } catch {
+      // le classement de games.glsc.fr ne doit jamais faire échouer une attaque
+    }
   }
 
   /**

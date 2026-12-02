@@ -14,6 +14,9 @@
 # s'ils sont déjà pris, les suivants libres sont choisis automatiquement et mémorisés dans .env.
 # E-mail Let's Encrypt (facultatif) : ACME_EMAIL=toi@exemple.fr
 #
+# Jeux de glsc.fr sur la même machine (réseau Docker glsc-games_default) : profils communs et classements de
+# games.glsc.fr activés automatiquement (GLSC_GAMES=0 pour s'en passer).
+#
 # Variables : DOMAIN (requis) · BRANCH (main) · INSTALL_DIR (/opt/conquest)
 #             DISABLE_HOST_WEBSERVER=1 (arrête et désactive nginx/apache de l'hôte)
 
@@ -32,6 +35,10 @@ die() { printf '\033[1;31m[conquest] ERREUR:\033[0m %s\n' "$*" >&2; exit 1; }
 
 [ "$(id -u)" -eq 0 ] || die "À lancer en root (sudo)."
 
+# Réseau Docker des jeux de glsc.fr (projet compose « glsc-games », service « profiles »).
+GLSC_NETWORK=glsc-games_default
+glsc_network_up() { docker network inspect "$GLSC_NETWORK" >/dev/null 2>&1; }
+
 compose() {
   # Supervision optionnelle : activée par MONITORING=1 dans .env.
   local files=(-f docker-compose.yml)
@@ -41,6 +48,10 @@ compose() {
   # Mode « nginx de l'hôte » : pas de Caddy, le front et l'API n'écoutent que sur 127.0.0.1.
   if [ -f "$INSTALL_DIR/.env" ] && grep -q '^PROXY_MODE=nginx' "$INSTALL_DIR/.env"; then
     files+=(-f docker-compose.nginx.yml)
+  fi
+  # Jeux de glsc.fr sur la même machine : profils communs + classements de games.glsc.fr.
+  if ! grep -qs '^GLSC_GAMES=0' "$INSTALL_DIR/.env" && glsc_network_up; then
+    files+=(-f docker-compose.glsc.yml)
   fi
   (cd "$INSTALL_DIR" && docker compose "${files[@]}" "$@")
 }
@@ -248,6 +259,16 @@ pick_port API_PORT 3101 server
 pick_port GRAFANA_PORT 3030 grafana
 if [ "$PROXY_MODE" = nginx ]; then log "Ports locaux : front $WEB_PORT, API $API_PORT"; fi
 
+# Jeux de glsc.fr sur cette machine (+4, Le Président…) : CONQUEST partage leurs profils et leurs classements.
+# Détecté à chaque déploiement (réseau Docker des jeux présent) ; GLSC_GAMES=0 le désactive (mémorisé), =1 le réactive.
+if [ "$(stored_port GLSC_GAMES)" != 0 ] || [ "${GLSC_GAMES:-}" = 1 ]; then
+  if glsc_network_up; then
+    log "Jeux de glsc.fr détectés : profils communs et classements de games.glsc.fr activés."
+    # Seul dossier où le serveur écrit (results.jsonl), lu par la sonde de admin.glsc.fr. 1000 = utilisateur « node ».
+    install -d -m 0750 -o 1000 -g 1000 /var/lib/glsc-games/conquest
+  fi
+fi
+
 # ---------- 3. Pare-feu (si ufw est actif) ----------
 if [ "$PROXY_MODE" = caddy ] && command -v ufw >/dev/null && ufw status | grep -q "Status: active"; then
   log "Ouverture des ports 22, 80, 443 dans ufw…"
@@ -315,6 +336,8 @@ else
     if [ -n "${!key:-}" ]; then set_env "$key" "${!key}"; fi
   done
 fi
+# Choix explicite pour les jeux de glsc.fr (sinon : détection automatique à chaque déploiement).
+case "${GLSC_GAMES:-}" in 0|1) set_env GLSC_GAMES "$GLSC_GAMES" ;; esac
 # Grafana a besoin d'un mot de passe dès que la supervision est active (généré si absent).
 if grep -q '^MONITORING=1' "$ENV_FILE" && ! grep -q '^GRAFANA_PASSWORD=.' "$ENV_FILE"; then
   set_env GRAFANA_PASSWORD "$(openssl rand -hex 12)"

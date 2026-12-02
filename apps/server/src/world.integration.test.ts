@@ -38,7 +38,6 @@ const TOKYO = 1850147;
 const LYON = 2996944; // à 390 km de Paris
 const MARSEILLE = 2995469; // à 330 km de Sant Cugat : sur le front
 
-
 type ClientSocket = Socket<ServerToClientEvents, ClientToServerEvents>;
 
 describe.skipIf(!dbUrl || !redisUrl)('monde temps réel', () => {
@@ -317,8 +316,7 @@ describe.skipIf(!dbUrl || !redisUrl)('monde temps réel', () => {
     })),
   });
   /** Le Japon tient Marseille : ses attaques sur Sant Cugat sont sur le front (ravitaillement à 100 %). */
-  const jpFront = async () =>
-    world.store.redis.hset(K.owners, MARSEILLE, await factionId('JP'));
+  const jpFront = async () => world.store.redis.hset(K.owners, MARSEILLE, await factionId('JP'));
   /** Joue (et gagne) une partie complète sur une ville ; antidate le démarrage pour simuler 31 s de jeu. */
   async function playAttack(p: Player, cityId: number): Promise<LightMyRequestResponse> {
     await pool.query(`UPDATE attacks SET started_at = started_at - interval '10 seconds'`);

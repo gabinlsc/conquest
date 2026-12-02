@@ -10,14 +10,14 @@ openssl req -x509 -nodes -newkey rsa:2048 -days 1 -subj "/CN=conquest.test" \
   -keyout "$tmp/key.pem" -out "$tmp/cert.pem" 2>/dev/null
 
 check() { # $1 = gabarit, $2 = variante http2 ("old" | "new"), $3 = ipv6 ("v6" | "v4")
-  local http2_listen="" http2_line="" filter="b"
+  local http2_listen="" http2_line="" filter="s/^//"
   if [ "$2" = old ]; then http2_listen=" http2"; else http2_line="http2 on;"; fi
   if [ "$3" = v4 ]; then filter='/\[::\]/d'; fi
   sed -e "$filter" -e "s|__DOMAIN__|conquest.test|g" -e "s|__WEB_PORT__|3100|g" -e "s|__API_PORT__|3101|g" \
       -e "s|__HTTP2_LISTEN__|$http2_listen|g" -e "s|__HTTP2_DIRECTIVE__|$http2_line|" \
       -e "s|/etc/letsencrypt/live/conquest.test/fullchain.pem|$tmp/cert.pem|" \
       -e "s|/etc/letsencrypt/live/conquest.test/privkey.pem|$tmp/key.pem|" "$here/$1" >"$tmp/site.conf"
-  printf 'events {}\nhttp {\n  access_log off;\n  include %s/site.conf;\n}\n' "$tmp" >"$tmp/nginx.conf"
+  printf 'pid %s/nginx.pid;\nevents {}\nhttp {\n  access_log off;\n  include %s/site.conf;\n}\n' "$tmp" "$tmp" >"$tmp/nginx.conf"
   if [ "$http2_line" ] && ! nginx -v 2>&1 | grep -qE '/(1\.(2[5-9]|[3-9][0-9])|[2-9]\.)'; then
     echo "  (ignoré : « http2 on; » demande nginx >= 1.25.1)"; return 0
   fi

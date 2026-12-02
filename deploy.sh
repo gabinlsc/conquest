@@ -10,7 +10,8 @@
 #
 # Reverse proxy : si nginx occupe déjà les ports 80/443 (autres sites sur la machine), le script s'y INTÈGRE
 # (bloc `server` dédié + certificat Let's Encrypt, aucun autre site touché). Sinon, Caddy intégré gère HTTPS.
-# Forcer un mode : PROXY=nginx|caddy. Ports locaux en mode nginx : WEB_PORT (3100), API_PORT (3101).
+# Forcer un mode : PROXY=nginx|caddy. Ports locaux en mode nginx : WEB_PORT (3100), API_PORT (3101) ;
+# s'ils sont déjà pris, les suivants libres sont choisis automatiquement et mémorisés dans .env.
 # E-mail Let's Encrypt (facultatif) : ACME_EMAIL=toi@exemple.fr
 #
 # Variables : DOMAIN (requis) · BRANCH (main) · INSTALL_DIR (/opt/conquest)
@@ -62,7 +63,7 @@ setup_host_nginx() {
   if version_ge "$ver" 1.25.1; then http2_line="http2 on;"; else http2_listen=" http2"; http2_line=""; fi
 
   # IPv6 : les lignes `listen [::]` ne sont émises que si la machine le gère (sinon nginx refuse de démarrer).
-  local ipv6_filter="b"
+  local ipv6_filter="s/^//" # sans effet (et surtout pas « b », qui sauterait toutes les substitutions)
   grep -q . /proc/net/if_inet6 2>/dev/null || ipv6_filter='/\[::\]/d'
   render() {
     sed -e "$ipv6_filter" -e "s|__DOMAIN__|$domain|g" -e "s|__WEB_PORT__|$web_port|g" -e "s|__API_PORT__|$api_port|g" \
@@ -218,13 +219,30 @@ fi
 case "$PROXY_MODE" in caddy|nginx) ;; *) die "PROXY doit valoir caddy ou nginx (reçu : $PROXY_MODE)" ;; esac
 log "Reverse proxy : $PROXY_MODE"
 
-WEB_PORT="${WEB_PORT:-3100}"
-API_PORT="${API_PORT:-3101}"
-if [ "$PROXY_MODE" = nginx ] && ! ours_running web; then
-  for pt in "$WEB_PORT" "$API_PORT"; do
-    if port_busy "$pt"; then die "Le port local $pt est déjà utilisé. Relance avec WEB_PORT=… API_PORT=… (ports libres)."; fi
-  done
-fi
+# Ports locaux (127.0.0.1 uniquement) : ceux passés en argument, sinon ceux mémorisés dans .env, sinon 3100/3101/3030.
+# S'ils sont déjà pris par un autre programme, on cherche automatiquement les suivants qui sont libres.
+stored_port() { if [ -f "$INSTALL_DIR/.env" ]; then grep "^$1=" "$INSTALL_DIR/.env" | cut -d= -f2 || true; fi; }
+TAKEN_PORTS=" "
+pick_port() { # pick_port <VARIABLE> <défaut> <conteneur> : garde le port voulu s'il est libre, sinon prend le suivant libre
+  local var=$1 wanted pt
+  wanted="${!var:-$(stored_port "$var")}"
+  wanted="${wanted:-$2}"
+  pt=$wanted
+  if ! ours_running "$3"; then # si c'est notre propre conteneur qui l'occupe, on le garde tel quel
+    while port_busy "$pt" || [[ "$TAKEN_PORTS" == *" $pt "* ]]; do
+      pt=$((pt + 1))
+      [ "$pt" -le 65000 ] || die "Aucun port local libre trouvé à partir de $wanted."
+    done
+    [ "$pt" = "$wanted" ] || log "Port local $wanted déjà utilisé → $var=$pt"
+  fi
+  TAKEN_PORTS+="$pt "
+  printf -v "$var" '%s' "$pt"
+}
+WEB_PORT="${WEB_PORT:-}"; API_PORT="${API_PORT:-}"; GRAFANA_PORT="${GRAFANA_PORT:-}"
+pick_port WEB_PORT 3100 web
+pick_port API_PORT 3101 server
+pick_port GRAFANA_PORT 3030 grafana
+if [ "$PROXY_MODE" = nginx ]; then log "Ports locaux : front $WEB_PORT, API $API_PORT"; fi
 
 # ---------- 3. Pare-feu (si ufw est actif) ----------
 if [ "$PROXY_MODE" = caddy ] && command -v ufw >/dev/null && ufw status | grep -q "Status: active"; then
@@ -273,6 +291,7 @@ GRAFANA_PASSWORD=$(openssl rand -hex 12)
 PROXY_MODE=$PROXY_MODE
 WEB_PORT=$WEB_PORT
 API_PORT=$API_PORT
+GRAFANA_PORT=$GRAFANA_PORT
 EOF
   umask 022
 else
@@ -282,8 +301,10 @@ else
   fi
   # Mode de proxy et ports locaux : mémorisés au premier déploiement, jamais modifiés ensuite sans le demander.
   grep -q '^PROXY_MODE=' "$ENV_FILE" || set_env PROXY_MODE "$PROXY_MODE"
-  grep -q '^WEB_PORT=' "$ENV_FILE" || set_env WEB_PORT "$WEB_PORT"
-  grep -q '^API_PORT=' "$ENV_FILE" || set_env API_PORT "$API_PORT"
+  # Ports locaux : résolus plus haut (mémorisés, ou décalés s'ils ont été pris entre-temps par un autre programme).
+  set_env WEB_PORT "$WEB_PORT"
+  set_env API_PORT "$API_PORT"
+  set_env GRAFANA_PORT "$GRAFANA_PORT"
   [ -z "${PROXY:-}" ] || set_env PROXY_MODE "$PROXY_MODE"
   # Options passées à la volée (ex. clés OAuth ajoutées plus tard) : appliquées sans toucher aux secrets existants.
   for key in GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET DISCORD_CLIENT_ID DISCORD_CLIENT_SECRET SEASON_WEEKS BOTS_ENABLED MONITORING; do
@@ -324,6 +345,7 @@ if ! grep -q '^GOOGLE_CLIENT_ID=.' "$ENV_FILE" && ! grep -q '^DISCORD_CLIENT_ID=
   log "puis : ... | sudo bash -s -- env GOOGLE_CLIENT_ID=… GOOGLE_CLIENT_SECRET=… DISCORD_CLIENT_ID=… DISCORD_CLIENT_SECRET=…"
 fi
 if grep -q '^MONITORING=1' "$ENV_FILE"; then
-  log "Grafana : ssh -L 3030:127.0.0.1:3030 <utilisateur>@<serveur> puis http://localhost:3030 (admin / $(grep '^GRAFANA_PASSWORD=' "$ENV_FILE" | cut -d= -f2))"
+  gp="$(grep '^GRAFANA_PORT=' "$ENV_FILE" | cut -d= -f2)"; gp="${gp:-3030}"
+  log "Grafana : ssh -L 3030:127.0.0.1:$gp <utilisateur>@<serveur> puis http://localhost:3030 (admin / $(grep '^GRAFANA_PASSWORD=' "$ENV_FILE" | cut -d= -f2))"
 fi
 docker image prune -f >/dev/null 2>&1 || true

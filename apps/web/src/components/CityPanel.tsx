@@ -1,5 +1,5 @@
 import { Shield, Swords, X } from 'lucide-react';
-import type { City, Faction, Rarity } from '@conquest/shared';
+import type { City, EnergyState, Faction, Rarity, Supply } from '@conquest/shared';
 
 const RARITY_LABEL: Record<Rarity, { text: string; cls: string }> = {
   common: { text: 'Commune', cls: 'bg-white' },
@@ -44,6 +44,38 @@ function InfluenceBars({ city }: { city: City }) {
   );
 }
 
+const SUPPLY_TEXT: Record<Supply['zone'], { cls: string; title: string; text: string }> = {
+  home: { cls: 'bg-mint', title: 'Chez toi', text: 'Influence à 100 %' },
+  front: { cls: 'bg-mint', title: 'Sur le front', text: 'Influence à 100 %' },
+  far: { cls: 'bg-banana', title: 'Loin du front', text: 'Influence ÷ 2' },
+  remote: { cls: 'bg-coral', title: 'Très loin du front', text: 'Influence ÷ 4' },
+};
+
+/** Ravitaillement : plus la ville est loin du territoire de ta faction, moins une attaque y pèse. */
+function SupplyLine({ supply }: { supply: Supply }) {
+  const t = SUPPLY_TEXT[supply.zone];
+  const where =
+    supply.zone === 'home'
+      ? 'Ville de ton pays ou de ta faction.'
+      : supply.nearestKm === null
+        ? 'Aucune ville de ta faction à moins de 1 500 km.'
+        : `Ta ville la plus proche est à ${supply.nearestKm.toLocaleString('fr-FR')} km.`;
+  return (
+    <div className={`card-sm mt-3 px-3 py-2 text-xs ${t.cls}`}>
+      <p className="flex justify-between font-bold">
+        <span>🚚 {t.title}</span>
+        <span>{t.text}</span>
+      </p>
+      <p className="font-medium text-ink/70">
+        {where}
+        {supply.zone === 'far' || supply.zone === 'remote'
+          ? ' Prends des villes plus proches pour avancer ton front.'
+          : ''}
+      </p>
+    </div>
+  );
+}
+
 interface Props {
   city: City;
   owner: Pick<Faction, 'name' | 'color'> | undefined;
@@ -54,9 +86,13 @@ interface Props {
     onClick: () => void;
     kind: 'attack' | 'defend' | 'other';
   };
+  /** Ravitaillement de la ville pour le joueur connecté (absent : invité ou pas encore chargé). */
+  supply?: Supply | null;
+  /** Énergie du joueur connecté (coût affiché sur le bouton). */
+  energy?: EnergyState;
 }
 
-export function CityPanel({ city, owner, onClose, action }: Props) {
+export function CityPanel({ city, owner, onClose, action, supply, energy }: Props) {
   const rarity = RARITY_LABEL[city.rarity];
   return (
     <aside className="card absolute bottom-4 left-4 right-4 z-10 p-4 sm:bottom-auto sm:left-auto sm:top-20 sm:w-80">
@@ -97,6 +133,7 @@ export function CityPanel({ city, owner, onClose, action }: Props) {
         </dd>
       </dl>
       <InfluenceBars city={city} />
+      {supply && <SupplyLine supply={supply} />}
 
       <button
         disabled={!action.enabled}
@@ -109,7 +146,15 @@ export function CityPanel({ city, owner, onClose, action }: Props) {
           <Swords className="h-4 w-4" strokeWidth={3} />
         ) : null}
         {action.label}
+        {energy !== undefined && (action.kind === 'attack' || action.kind === 'defend') && (
+          <span className="ml-1 text-sm font-medium">· ⚡1</span>
+        )}
       </button>
+      {energy !== undefined && energy.value < 1 && energy.nextAt !== null && (
+        <p className="mt-2 text-center text-xs font-bold">
+          Plus d’énergie : le prochain point revient bientôt (voir ⚡ en haut).
+        </p>
+      )}
     </aside>
   );
 }

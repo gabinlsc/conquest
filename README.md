@@ -4,7 +4,7 @@ Jeu de conquête de territoire massivement multijoueur : une carte du monde part
 
 ## Stack
 
-Next.js (App Router) · MapLibre GL · Tailwind · Fastify · Colyseus · PostgreSQL/PostGIS · Redis · Caddy · Docker Compose.
+Next.js (App Router) · MapLibre GL · Tailwind · Fastify · Socket.IO · PostgreSQL/PostGIS · Redis · Caddy · Docker Compose.
 
 ## Structure
 
@@ -47,6 +47,15 @@ Idempotent : la même commande met à jour. Les secrets sont générés dans `/o
 - **Caddy intégré** (machine « vierge ») : HTTPS automatique, rien d'autre à faire.
 - **nginx de la machine** (si nginx occupe déjà les ports 80/443, par exemple pour d'autres sites) : le script **ne coupe rien**. Il ajoute un fichier de configuration dédié à ton domaine (`/etc/nginx/sites-available/conquest-<domaine>.conf`), obtient le certificat Let's Encrypt avec certbot (renouvellement automatique, rechargement de nginx inclus), teste la configuration avec `nginx -t` avant de recharger et **annule ses changements en cas d'erreur**. Les conteneurs n'écoutent alors que sur `127.0.0.1` (ports 3100 et 3101). Particularités gérées : WebSocket Socket.IO, compression du GeoJSON, `/metrics` masqué, `X-Forwarded-For` écrasé par l'IP réelle (sinon un client pourrait contourner les limites de débit), IPv6 uniquement si la machine le supporte, syntaxe HTTP/2 selon la version de nginx. Prérequis : l'enregistrement DNS A du domaine doit pointer vers le serveur.
 - Forcer un mode : `PROXY=nginx` ou `PROXY=caddy` ; e-mail de contact pour Let's Encrypt : `ACME_EMAIL=toi@exemple.fr`.
+
+## Règles du jeu : front, énergie, progression
+
+Règles pures et testées dans `packages/shared/src/progression.ts` ; le serveur fait foi, le client les affiche.
+
+- **Ravitaillement (front)** : une attaque vaut 100 % de son influence dans son pays, sur les villes de sa faction et jusqu'à 600 km d'une ville tenue par sa faction ; 50 % jusqu'à 1 500 km ; 25 % au-delà. Le front avance ville après ville : prendre une ville proche rapproche les suivantes. Le ravitaillement est figé au lancement de la partie et affiché sur la fiche de la ville (`GET /api/supply/:cityId`).
+- **Énergie** : une attaque coûte 1 point (même abandonnée : relancer pour changer d'épreuve se paie). Un point revient toutes les 3 minutes, réserve de 20 (+1 tous les deux niveaux, max 40). La recharge est calculée à la lecture : aucune tâche de fond.
+- **Expérience** : 1 à 10 XP selon la performance, +10 à 30 si la ville tombe. Niveau n à 20 × n × (n − 1) XP. Attribuée une seule fois par attaque, même rejouée après une panne.
+- **Missions du jour** : 3 missions par joueur, tirées de façon déterministe (joueur, jour) — rien à stocker hormis les réclamations. Progression recalculée depuis les attaques du jour (minuit heure de Paris). Réclamer : XP + 5 d'énergie (au-delà du maximum). API : `GET /api/progress`, `POST /api/progress/missions/:id/claim`.
 
 ## Profils et classements de glsc.fr
 

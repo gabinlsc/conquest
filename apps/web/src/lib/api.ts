@@ -15,6 +15,8 @@ import type {
   PastSeason,
   SeasonInfo,
   MeResponse,
+  ProgressDto,
+  Supply,
 } from '@conquest/shared';
 
 /** Relatif par défaut : Caddy (prod) ou le rewrite Next (dev) route /api vers le serveur. */
@@ -108,3 +110,14 @@ export const fetchLeaderboard = (kind: LeaderboardKind, country?: string, signal
     signal,
   );
 export const fetchMyRanks = (signal?: AbortSignal) => getJson<MyRanks>('/leaderboards/me', signal);
+
+// ---------- Progression (niveau, énergie, missions) ----------
+
+export const fetchProgress = (signal?: AbortSignal) => getJson<ProgressDto>('/progress', signal);
+
+export const claimMission = (id: string) =>
+  request<ProgressDto>('POST', `/progress/missions/${encodeURIComponent(id)}/claim`);
+
+/** Ravitaillement de la ville pour le joueur connecté (zone, multiplicateur d'influence, distance). */
+export const fetchSupply = (cityId: number, signal?: AbortSignal) =>
+  getJson<Supply>(`/supply/${cityId}`, signal);

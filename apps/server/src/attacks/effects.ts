@@ -1,4 +1,6 @@
 import {
+  suppliedGain,
+  xpForAttack,
   attackPoints,
   garrisonFor,
   influenceGain,
@@ -56,6 +58,7 @@ interface AttackRow {
   display_name: string | null;
   country_code: string | null;
   is_bot: boolean;
+  supply_factor: number;
 }
 
 /**
@@ -89,7 +92,8 @@ export class EffectService {
       this.deps;
     const { rows } = await db.query<AttackRow>(
       `SELECT a.id, a.user_id, a.faction_id, a.city_id, a.minigame, a.score, a.max_score, a.validated, a.status,
-              a.applied_at, a.effect, a.flags, a.fingerprint, a.ip_hash, u.display_name, u.country_code, u.is_bot
+              a.applied_at, a.effect, a.flags, a.fingerprint, a.ip_hash, u.display_name, u.country_code, u.is_bot,
+              a.supply_factor
        FROM attacks a JOIN users u ON u.id = a.user_id WHERE a.id = $1`,
       [attackId],
     );
@@ -99,7 +103,8 @@ export class EffectService {
     const city = geo.get(a.city_id);
     if (!city || a.faction_id === null) return null;
 
-    const gain = influenceGain(a.score ?? 0, a.max_score ?? 0);
+    // Influence de la partie, réduite si la ville est loin du territoire de la faction (ravitaillement).
+    const gain = suppliedGain(influenceGain(a.score ?? 0, a.max_score ?? 0), a.supply_factor);
 
     // Analyse anti-triche : un joueur « shadow banni » est jugé comme les autres mais n'agit plus sur le monde.
     // Les bots ne sont pas des joueurs : ni analyse anti-triche, ni points de classement.
@@ -174,8 +179,11 @@ export class EffectService {
        WHERE id = $1 AND applied_at IS NULL`,
       [attackId, JSON.stringify(effect), points, seasonId],
     );
-    // Une seule ligne par attaque, même rejouée après une panne (seul le premier UPDATE la marque appliquée).
-    if (applied.rowCount) void this.recordResult(a, res.captured, points);
+    // Une seule fois par attaque, même rejouée après une panne (seul le premier UPDATE la marque appliquée).
+    if (applied.rowCount) {
+      await this.awardXp(a, gain, res.captured, city.value);
+      void this.recordResult(a, res.captured, points);
+    }
 
     const faction = await factions.get(res.owner);
     if (res.captured && faction) {
@@ -211,6 +219,22 @@ export class EffectService {
       });
     }
     return effect;
+  }
+
+  /** Expérience du joueur (pas des bots). Idempotent : `attacks.xp` n'est posé qu'une fois. */
+  private async awardXp(
+    a: AttackRow,
+    gain: number,
+    captured: boolean,
+    cityValue: number,
+  ): Promise<void> {
+    if (a.is_bot) return;
+    const xp = xpForAttack(gain, captured, cityValue);
+    await this.deps.db.query(
+      `WITH a AS (UPDATE attacks SET xp = $2 WHERE id = $1 AND xp = 0 RETURNING user_id)
+       UPDATE users SET xp = xp + $2 FROM a WHERE users.id = a.user_id`,
+      [a.id, xp],
+    );
   }
 
   /** Ligne de résultat pour les classements de games.glsc.fr. Jamais les bots, ni les pseudos d'invité tirés au hasard. */
@@ -316,11 +340,13 @@ export class EffectService {
         value: v,
       })),
     };
-    await db.query(
+    const applied = await db.query(
       `UPDATE attacks SET effect = $2, applied_at = now(), points = 0, flags = flags || ARRAY['ghost']
        WHERE id = $1 AND applied_at IS NULL`,
       [a.id, JSON.stringify(effect)],
     );
+    // L'XP est personnelle (aucun effet sur le monde) : la garder évite au joueur sanctionné de s'en rendre compte.
+    if (applied.rowCount) await this.awardXp(a, gain, sim.captured, city.value);
     return effect;
   }
 

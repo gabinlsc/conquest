@@ -4,6 +4,7 @@ import { MINIGAME_IDS, type ServerEnv } from '@conquest/shared';
 import type { Db } from '../db/pool';
 import { getAttack, hashIp, startAttack, submitAttack } from '../attacks/service';
 import { AppError } from '../http-error';
+import { supplyOf } from '../world/supply';
 import type { Metrics } from '../metrics';
 import { requireUser } from '../plugins/session';
 import type { WorldServices } from '../world/services';
@@ -40,7 +41,16 @@ export function registerAttackRoutes(
         'season_rollover',
       );
     reply.header('Cache-Control', 'no-store');
-    const started = await startAttack(db, env.SESSION_SECRET, userId, body);
+    const started = await startAttack(
+      db,
+      env.SESSION_SECRET,
+      userId,
+      body,
+      world
+        ? (factionId, homeCountry) =>
+            supplyOf(world, { cityId: body.cityId, factionId, homeCountry })
+        : undefined,
+    );
     metrics?.attack('started');
     return reply.code(201).send(started);
   });
@@ -63,7 +73,11 @@ export function registerAttackRoutes(
     // L'effet est appliqué après l'enregistrement du score, de façon idempotente : un client qui réessaie
     // (réponse perdue) ne double jamais l'influence. Si Redis est tombé, l'effet reste « en attente ».
     const effect = await world.effects.applyById(attackId).catch(() => null);
-    return { ...result, effect };
+    const xp = effect
+      ? ((await db.query<{ xp: number }>('SELECT xp FROM attacks WHERE id = $1', [attackId]))
+          .rows[0]?.xp ?? 0)
+      : 0;
+    return { ...result, effect, xp };
   });
 
   api.get<{ Params: { id: string } }>('/attacks/:id', async (req, reply) => {

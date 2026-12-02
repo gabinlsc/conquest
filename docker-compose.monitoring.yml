@@ -1,6 +1,6 @@
 # Supervision optionnelle (Prometheus + Grafana). Activée par `MONITORING=1` dans .env (voir deploy.sh) ou :
 #   docker compose -f docker-compose.yml -f docker-compose.monitoring.yml up -d
-# Rien n'est exposé sur Internet : Grafana n'écoute que sur 127.0.0.1:3030 (accès par tunnel SSH :
+# Rien n'est exposé sur Internet : Grafana n'écoute que sur 127.0.0.1:GRAFANA_PORT, 3030 par défaut (tunnel SSH :
 #   ssh -L 3030:127.0.0.1:3030 utilisateur@serveur  puis  http://localhost:3030).
 services:
   prometheus:
@@ -26,7 +26,7 @@ services:
       GF_AUTH_ANONYMOUS_ENABLED: 'false'
       GF_ANALYTICS_REPORTING_ENABLED: 'false'
     ports:
-      - '127.0.0.1:3030:3000'
+      - '127.0.0.1:${GRAFANA_PORT:-3030}:3000'
     volumes:
       - ./infra/monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
       - ./infra/monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro

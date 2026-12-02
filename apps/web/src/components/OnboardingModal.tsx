@@ -124,6 +124,17 @@ export function OnboardingModal({ mode, onClose }: Props) {
             </div>
           )}
 
+          <p className="mt-4 text-center text-xs font-medium text-ink/60">
+            Aucune pub, aucun traceur.{' '}
+            <a href="/confidentialite" className="underline">
+              Confidentialité
+            </a>{' '}
+            ·{' '}
+            <a href="/mentions-legales" className="underline">
+              Mentions légales
+            </a>
+          </p>
+
           {onClose && (
             <button
               onClick={onClose}

@@ -4,6 +4,7 @@
 #   ssh -L 3030:127.0.0.1:3030 utilisateur@serveur  puis  http://localhost:3030).
 services:
   prometheus:
+    logging: { driver: json-file, options: { max-size: '10m', max-file: '3' } }
     image: prom/prometheus:v2.55.1
     restart: unless-stopped
     command:
@@ -16,6 +17,7 @@ services:
       - server
 
   grafana:
+    logging: { driver: json-file, options: { max-size: '10m', max-file: '3' } }
     image: grafana/grafana-oss:11.3.0
     restart: unless-stopped
     depends_on:

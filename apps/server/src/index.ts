@@ -3,6 +3,7 @@ import { buildApp } from './app';
 import { createPool } from './db/pool';
 import { migrate } from './db/migrations';
 import { purgeExpiredSessions } from './auth/session';
+import { purgePersonalData } from './auth/account';
 import { AntiCheatService } from './anticheat/service';
 import { EffectService } from './attacks/effects';
 import { fileResultSink } from './glsc/results';
@@ -114,6 +115,11 @@ async function main(): Promise<void> {
     return t;
   };
   every(3_600_000, 'purge sessions', () => purgeExpiredSessions(pool));
+  // RGPD : données anti-triche de plus de 90 jours et comptes invités devenus inaccessibles.
+  every(3_600_000, 'purge données personnelles', async () => {
+    const done = await purgePersonalData(pool, world);
+    if (done.anonymizedAttacks || done.deletedGuests) console.log(`[rgpd] ${JSON.stringify(done)}`);
+  });
   // Write-behind : Redis -> Postgres toutes les 2 s (seulement les villes modifiées).
   every(2_000, 'persistance', async () => {
     if (store.isUp()) while ((await store.persistDirty(pool)) === 500);

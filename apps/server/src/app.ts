@@ -9,6 +9,7 @@ import { registerSession } from './plugins/session';
 import type { WorldServices } from './world/services';
 import { registerAttackRoutes } from './routes/attacks';
 import { registerProgressRoutes } from './routes/progress';
+import { registerAccountRoutes } from './routes/account';
 import { registerAuthRoutes } from './routes/auth';
 import { registerClanRoutes } from './routes/clans';
 import { registerEventRoutes } from './routes/events';
@@ -120,6 +121,7 @@ export async function buildApp(env: ServerEnv, deps: AppDeps): Promise<FastifyIn
       registerLeaderboardRoutes(api, deps.world);
       registerAttackRoutes(api, { db: deps.db, env, world: deps.world, metrics: deps.metrics });
       registerProgressRoutes(api, { db: deps.db, world: deps.world });
+      registerAccountRoutes(api, { db: deps.db, world: deps.world });
       done();
     },
     { prefix: '/api' },

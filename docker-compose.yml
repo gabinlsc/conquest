@@ -1,8 +1,15 @@
 # Stack de production sur un seul VPS. Seul Caddy publie des ports.
 name: conquest
 
+# Journaux des conteneurs : rotation par taille (3 × 10 Mo par service), pour ne jamais remplir le disque ni
+# garder indéfiniment des adresses IP (voir la politique de confidentialité).
+x-logging: &logging
+  driver: json-file
+  options: { max-size: '10m', max-file: '3' }
+
 services:
   postgres:
+    logging: *logging
     image: postgis/postgis:16-3.4-alpine
     restart: unless-stopped
     environment:
@@ -19,6 +26,7 @@ services:
       retries: 10
 
   redis:
+    logging: *logging
     image: redis:7-alpine
     restart: unless-stopped
     # AOF pour limiter la perte en cas de crash ; l'état chaud est de toute façon
@@ -35,6 +43,7 @@ services:
       REDIS_PASSWORD: ${REDIS_PASSWORD:?}
 
   server:
+    logging: *logging
     build:
       context: .
       dockerfile: apps/server/Dockerfile
@@ -62,6 +71,7 @@ services:
       DISCORD_CLIENT_SECRET: ${DISCORD_CLIENT_SECRET:-}
 
   web:
+    logging: *logging
     build:
       context: .
       dockerfile: apps/web/Dockerfile
@@ -70,6 +80,7 @@ services:
       server: { condition: service_healthy }
 
   caddy:
+    logging: *logging
     image: caddy:2-alpine
     restart: unless-stopped
     depends_on:

@@ -3,7 +3,17 @@
 import { Bell, Crown, LogOut, Shield, Users, X } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { OAUTH_PROVIDERS, colorForKey, type ClanSummary, type MyFaction } from '@conquest/shared';
-import { ApiError, createClan, joinClan, leaveClan, listClans, logout, patchMe } from '@/lib/api';
+import {
+  ApiError,
+  EXPORT_URL,
+  createClan,
+  deleteAccount,
+  joinClan,
+  leaveClan,
+  listClans,
+  logout,
+  patchMe,
+} from '@/lib/api';
 import { useAuth } from './AuthProvider';
 import { CountrySelect } from './CountrySelect';
 import { GlscLeaderboardLink, GlscProfileLink } from './GlscProfile';
@@ -140,6 +150,8 @@ function Drawer({
       )}
 
       <NotifyToggle />
+
+      <MyData name={user.displayName} linkedToGlsc={!!me.glsc?.linked} onDeleted={onChanged} />
 
       <button
         disabled={busy}
@@ -377,6 +389,79 @@ function NotifyToggle() {
           Me prévenir quand ma ville est attaquée
         </button>
       )}
+    </section>
+  );
+}
+
+/** Mes données (RGPD) : export JSON, suppression définitive confirmée par le pseudo, liens légaux. */
+function MyData({
+  name,
+  linkedToGlsc,
+  onDeleted,
+}: {
+  name: string;
+  linkedToGlsc: boolean;
+  onDeleted: () => Promise<void>;
+}) {
+  const [confirming, setConfirming] = useState(false);
+  const [typed, setTyped] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <section className="space-y-2 border-t-3 border-dashed border-ink pt-3">
+      <h3 className="text-sm uppercase tracking-wide">Mes données</h3>
+      <a href={EXPORT_URL} download className="btn w-full text-sm">
+        Télécharger mes données
+      </a>
+      {!confirming ? (
+        <button onClick={() => setConfirming(true)} className="btn w-full text-sm">
+          Supprimer mon compte
+        </button>
+      ) : (
+        <div className="card-sm space-y-2 bg-coral/30 p-3">
+          <p className="text-xs font-bold">
+            Suppression définitive : progression, parties, clan et points. Tape « {name} » pour
+            confirmer.
+            {linkedToGlsc && ' Ton profil glsc.fr, lui, se gère sur games.glsc.fr.'}
+          </p>
+          <input
+            value={typed}
+            onChange={(e) => setTyped(e.target.value)}
+            className="field"
+            aria-label="Ton pseudo, pour confirmer"
+            autoComplete="off"
+          />
+          {error && <p className="text-xs font-bold">{error}</p>}
+          <div className="flex gap-2">
+            <button
+              disabled={typed.trim() !== name || busy}
+              onClick={() => {
+                setBusy(true);
+                setError(null);
+                deleteAccount(typed.trim())
+                  .then(onDeleted)
+                  .catch((e: unknown) => setError(errMsg(e)))
+                  .finally(() => setBusy(false));
+              }}
+              className="btn btn-coral flex-1 !py-1.5 text-sm"
+            >
+              Supprimer
+            </button>
+            <button onClick={() => setConfirming(false)} className="btn flex-1 !py-1.5 text-sm">
+              Annuler
+            </button>
+          </div>
+        </div>
+      )}
+      <p className="text-center text-xs font-medium text-ink/60">
+        <a href="/confidentialite" className="underline">
+          Confidentialité
+        </a>{' '}
+        ·{' '}
+        <a href="/mentions-legales" className="underline">
+          Mentions légales
+        </a>
+      </p>
     </section>
   );
 }

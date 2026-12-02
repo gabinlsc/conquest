@@ -1,0 +1,89 @@
+import { expect, test } from '@playwright/test';
+import { joinAsGuest, openCity, playReflex, watchPage } from './helpers';
+
+test.describe('partie complète', () => {
+  test('un invité rejoint sa nation, défend une ville de son pays et progresse', async ({
+    page,
+  }) => {
+    const problems = watchPage(page);
+    await joinAsGuest(page, 'FR');
+    const hud = page.getByRole('button', { name: /Niveau 1/ });
+    await expect(hud).toHaveAccessibleName(/énergie 20 sur 20/);
+
+    // Lyon est en France : ravitaillement « chez toi », bouton Défendre.
+    await openCity(page, 'Lyon');
+    await expect(page.getByText('Chez toi')).toBeVisible();
+    await page.getByRole('button', { name: /Défendre/ }).click();
+    await playReflex(page);
+
+    // Résultat validé par le serveur : note, défense renforcée, XP gagnée.
+    await expect(page.getByText(/Défense renforcée/)).toBeVisible();
+    await expect(page.getByText(/\+\d+ XP/)).toBeVisible();
+    await page
+      .getByRole('button', { name: 'Rejouer' })
+      .locator('..')
+      .getByRole('button', { name: 'Fermer' })
+      .click();
+    await expect(page.getByRole('button', { name: /énergie 19 sur 20/ })).toBeVisible();
+
+    expect(problems).toEqual([]);
+  });
+
+  test('une ville lointaine annonce un ravitaillement réduit', async ({ page }) => {
+    await joinAsGuest(page, 'JP');
+    await openCity(page, 'Sant Cugat');
+    await expect(page.getByText('Très loin du front')).toBeVisible();
+    await expect(page.getByText('Influence ÷ 4')).toBeVisible();
+  });
+
+  test('les missions du jour s’affichent avec leur progression', async ({ page }) => {
+    await joinAsGuest(page);
+    await page.getByRole('button', { name: /Niveau 1/ }).click();
+    await expect(page.getByText('Missions du jour')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Réclamer' })).toHaveCount(3);
+    await expect(page.getByRole('button', { name: 'Réclamer' }).first()).toBeDisabled();
+    await expect(
+      page.getByText(/Nouvelles missions dans \d+ h \d{2}|Nouvelles missions dans \d+ min/),
+    ).toBeVisible();
+  });
+});
+
+test.describe('mes données', () => {
+  test('exporte puis supprime son compte', async ({ page }) => {
+    const name = await joinAsGuest(page);
+    await page.getByRole('button', { name: new RegExp(name) }).click();
+
+    const download = page.waitForEvent('download');
+    await page.getByRole('link', { name: 'Télécharger mes données' }).click();
+    const file = await (await download).path();
+    const fs = await import('node:fs/promises');
+    const data = JSON.parse(await fs.readFile(file, 'utf8')) as {
+      account: { display_name: string };
+    };
+    expect(data.account.display_name).toBe(name);
+
+    await page.getByRole('button', { name: 'Supprimer mon compte' }).click();
+    const confirm = page.getByRole('button', { name: 'Supprimer', exact: true });
+    await expect(confirm).toBeDisabled();
+    await page.getByLabel('Ton pseudo, pour confirmer').fill(name);
+    await confirm.click();
+    await expect(page.getByRole('button', { name: 'Jouer', exact: true })).toBeVisible();
+  });
+
+  test('les pages légales sont accessibles depuis l’accueil', async ({ page }) => {
+    const problems = watchPage(page);
+    await page.goto('/');
+    await page.getByRole('link', { name: 'Confidentialité' }).first().click();
+    await expect(page.getByRole('heading', { name: 'Confidentialité' })).toBeVisible();
+    await page.getByRole('link', { name: 'Mentions légales' }).click();
+    await expect(page.getByRole('heading', { name: 'Mentions légales' })).toBeVisible();
+    await page.getByRole('link', { name: /Retour à la carte/ }).click();
+    await expect(page.getByRole('button', { name: 'Jouer en invité' })).toBeVisible();
+    expect(problems).toEqual([]);
+  });
+});
+
+test('le serveur annonce un état sain', async ({ request }) => {
+  const health = await (await request.get('/api/health')).json();
+  expect(health).toMatchObject({ status: 'ok', services: { db: 'up', redis: 'up' } });
+});

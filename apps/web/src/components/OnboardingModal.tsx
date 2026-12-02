@@ -52,7 +52,7 @@ export function OnboardingModal({ mode, onClose }: Props) {
   const providers = OAUTH_PROVIDERS.filter((p) => me?.providers.includes(p));
 
   return (
-    <div className="absolute inset-0 z-20 grid place-items-center bg-ink/40 p-4 backdrop-blur-[2px]">
+    <div className="absolute inset-0 z-20 grid place-items-center overflow-hidden bg-ink/40 p-4 backdrop-blur-[2px]">
       <div className="relative w-full max-w-sm">
         <Star className="absolute -right-6 -top-8 h-16 w-16 rotate-12" />
         <Spark className="absolute -left-7 top-24 h-12 w-12" />

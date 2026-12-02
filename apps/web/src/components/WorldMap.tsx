@@ -16,6 +16,7 @@ import {
 } from '@conquest/shared';
 import { fetchCitiesGeoJson, fetchCity, fetchSeason, fetchSupply } from '@/lib/api';
 import { useProgress } from '@/lib/progress';
+import { openPanel, togglePanel, usePanel } from '@/lib/panels';
 import { createRealtime, type ConnectionStatus, type RealtimeSocket } from '@/lib/realtime';
 import { NEUTRAL_COLOR, baseStyle, radiusExpression } from '@/lib/mapStyle';
 import { CityPanel } from './CityPanel';
@@ -58,7 +59,8 @@ export default function WorldMap() {
   const [onboardingDismissed, setOnboardingDismissed] = useState(false);
   const [forceOnboarding, setForceOnboarding] = useState(false);
   const [attacking, setAttacking] = useState<City | null>(null);
-  const [showBoard, setShowBoard] = useState(false);
+  const panel = usePanel();
+  const showBoard = panel === 'board';
   const [season, setSeason] = useState<SeasonInfo | null>(null);
   const [alerts, setAlerts] = useState<CityAlert[]>([]);
   const rtRef = useRef<RealtimeSocket | null>(null);
@@ -69,6 +71,7 @@ export default function WorldMap() {
   const select = useCallback(async (id: number, fly = false) => {
     const map = mapRef.current;
     if (!map) return;
+    openPanel(null); // la fiche de ville prend la place des autres fenêtres
     const prev = selectedRef.current;
     if (prev !== null) map.setFeatureState({ source: SRC, id: prev }, { selected: false });
     selectedRef.current = id;
@@ -102,6 +105,22 @@ export default function WorldMap() {
     selectedRef.current = null;
     setSelected(null);
   }, []);
+
+  // Ouvrir une fenêtre (classements, progression, compte) ferme la fiche de ville, et inversement.
+  useEffect(() => {
+    if (panel !== null) clearSelection();
+  }, [panel, clearSelection]);
+
+  // Échap ferme ce qui est ouvert (fenêtre, puis fiche de ville), sauf pendant une partie.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || attacking) return;
+      if (panel !== null) openPanel(null);
+      else clearSelection();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [panel, attacking, clearSelection]);
 
   useEffect(() => {
     if (!container.current) return;
@@ -560,7 +579,7 @@ export default function WorldMap() {
         </div>
         {season && (
           <button
-            onClick={() => setShowBoard((v) => !v)}
+            onClick={() => togglePanel('board')}
             className="pill pointer-events-auto cursor-pointer bg-lilac hover:-translate-y-px"
             title="Voir les classements"
           >
@@ -577,7 +596,7 @@ export default function WorldMap() {
       <div className="absolute right-4 top-4 z-20 flex items-start gap-2">
         <SoundToggle />
         <button
-          onClick={() => setShowBoard((v) => !v)}
+          onClick={() => togglePanel('board')}
           className="btn btn-lilac"
           aria-label="Classements"
         >
@@ -588,7 +607,7 @@ export default function WorldMap() {
         <AccountMenu onPlay={() => setForceOnboarding(true)} />
       </div>
 
-      {showBoard && <LeaderboardPanel now={now} onClose={() => setShowBoard(false)} />}
+      {showBoard && <LeaderboardPanel now={now} onClose={() => openPanel(null)} />}
 
       {seasonBanner && (
         <div className="card absolute left-1/2 top-24 z-30 -translate-x-1/2 -rotate-1 bg-mint px-5 py-3 text-center font-display text-lg font-bold">

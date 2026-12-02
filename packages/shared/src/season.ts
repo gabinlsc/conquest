@@ -34,9 +34,25 @@ export interface LeaderboardResponse {
   total: number;
 }
 
+export interface Rank {
+  rank: number;
+  points: number;
+}
+
+/**
+ * Mes rangs, un par classement (chaque onglet affiche le sien) :
+ *  - `player` : tous les joueurs ; `playerCountry` : les joueurs de mon pays ;
+ *  - `nation` : la nation de mon pays (même si je combats pour un clan, ses points ne viennent alors pas de moi) ;
+ *  - `clan` : mon clan, si j'en ai un.
+ */
 export interface MyRanks {
-  player: { rank: number; points: number } | null;
-  faction: { rank: number; points: number; kind: 'country' | 'clan'; name: string } | null;
+  player: Rank | null;
+  playerCountry: (Rank & { countryCode: string }) | null;
+  nation: (Rank & { id: number; name: string }) | null;
+  clan: (Rank & { id: number; name: string }) | null;
+  /** Ma faction actuelle : celle qui reçoit les points de mes attaques. */
+  factionKind: 'country' | 'clan' | null;
+  countryCode: string | null;
 }
 
 export interface PastSeason {

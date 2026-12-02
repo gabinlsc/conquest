@@ -45,7 +45,7 @@ export function registerLeaderboardRoutes(
     });
   }
 
-  // Mon rang (joueur + faction) : nécessite une session.
+  // Mes rangs dans chaque classement : nécessite une session.
   api.get('/leaderboards/me', async (req, reply): Promise<MyRanks> => {
     const w = need();
     const userId = requireUser(req);
@@ -55,26 +55,39 @@ export function registerLeaderboardRoutes(
       faction_id: number | null;
       kind: 'country' | 'clan' | null;
       name: string | null;
+      nation_id: number | null;
+      nation_name: string | null;
     }>(
-      `SELECT u.country_code, m.faction_id, f.kind, f.name FROM users u
+      `SELECT u.country_code, m.faction_id, f.kind, f.name, n.id AS nation_id, n.name AS nation_name
+       FROM users u
        LEFT JOIN faction_members m ON m.user_id = u.id LEFT JOIN factions f ON f.id = m.faction_id
+       LEFT JOIN factions n ON n.kind = 'country' AND n.country_code = u.country_code
        WHERE u.id = $1`,
       [userId],
     );
     const me = rows[0];
     reply.header('Cache-Control', 'no-store');
-    const player = await w.leaderboards.rankOf(season.id, 'players', userId);
-    const faction =
-      me?.faction_id && me.kind && me.name
-        ? await w.leaderboards.rankOf(
-            season.id,
-            me.kind === 'clan' ? 'clans' : 'nations',
-            String(me.faction_id),
-          )
-        : null;
+    const cc = me?.country_code?.trim() ?? null;
+    const lb = w.leaderboards;
+    const [player, playerCountry, nation, clan] = await Promise.all([
+      lb.rankOf(season.id, 'players', userId),
+      cc ? lb.rankOf(season.id, 'players', userId, cc) : null,
+      me?.nation_id ? lb.rankOf(season.id, 'nations', String(me.nation_id)) : null,
+      me?.kind === 'clan' && me.faction_id
+        ? lb.rankOf(season.id, 'clans', String(me.faction_id))
+        : null,
+    ]);
     return {
       player,
-      faction: faction && me?.kind && me.name ? { ...faction, kind: me.kind, name: me.name } : null,
+      playerCountry: playerCountry && cc ? { ...playerCountry, countryCode: cc } : null,
+      nation:
+        nation && me?.nation_id && me.nation_name
+          ? { ...nation, id: me.nation_id, name: me.nation_name }
+          : null,
+      clan:
+        clan && me?.faction_id && me.name ? { ...clan, id: me.faction_id, name: me.name } : null,
+      factionKind: me?.kind ?? null,
+      countryCode: cc,
     };
   });
 }

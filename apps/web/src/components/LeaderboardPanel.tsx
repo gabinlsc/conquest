@@ -14,10 +14,18 @@ import { useAuth } from './AuthProvider';
 import { CountrySelect } from './CountrySelect';
 import { Star } from './Decor';
 
-const TABS: { kind: LeaderboardKind; label: string }[] = [
-  { kind: 'players', label: 'Joueurs' },
-  { kind: 'nations', label: 'Nations' },
-  { kind: 'clans', label: 'Clans' },
+const TABS: { kind: LeaderboardKind; label: string; help: string }[] = [
+  { kind: 'players', label: 'Joueurs', help: 'Points gagnés par chaque joueur avec ses attaques.' },
+  {
+    kind: 'nations',
+    label: 'Nations',
+    help: 'Les pays : attaques de leurs joueurs sans clan + revenu des villes tenues chaque heure.',
+  },
+  {
+    kind: 'clans',
+    label: 'Clans',
+    help: 'Les clans : attaques de leurs membres + revenu des villes tenues chaque heure.',
+  },
 ];
 
 const MEDAL = ['bg-banana', 'bg-white', 'bg-peach'];
@@ -70,8 +78,13 @@ export function LeaderboardPanel({ onClose, now }: { onClose: () => void; now: n
     fetchPastSeasons().then(setPast, () => undefined);
   }, []);
 
-  const myId = kind === 'players' ? me?.user?.id : me?.faction ? String(me.faction.id) : undefined;
-  const myRank = kind === 'players' ? mine?.player : mine?.faction;
+  // Ligne surlignée et rang affiché : propres à l'onglet (et au pays filtré pour les joueurs).
+  const myId =
+    kind === 'players'
+      ? me?.user?.id
+      : kind === 'nations'
+        ? mine?.nation && String(mine.nation.id)
+        : mine?.clan && String(mine.clan.id);
 
   return (
     <aside className="card absolute right-4 top-20 z-20 flex max-h-[calc(100%-6rem)] w-[min(92vw,24rem)] flex-col p-4">
@@ -103,6 +116,9 @@ export function LeaderboardPanel({ onClose, now }: { onClose: () => void; now: n
           </button>
         ))}
       </div>
+      <p className="mt-2 text-xs font-medium text-ink/70">
+        {TABS.find((t) => t.kind === kind)?.help}
+      </p>
       {kind === 'players' && (
         <div className="mt-2">
           <CountrySelect value={country} onChange={setCountry} placeholder="🌍 Tous les pays" />
@@ -125,18 +141,7 @@ export function LeaderboardPanel({ onClose, now }: { onClose: () => void; now: n
         </ol>
       </div>
 
-      {me?.user && (
-        <p className="card-sm mt-3 bg-sky px-3 py-1.5 text-sm font-bold">
-          {myRank ? (
-            <>
-              Ton rang : <span className="font-display text-lg">#{myRank.rank}</span> ·{' '}
-              {myRank.points.toLocaleString('fr-FR')} pts
-            </>
-          ) : (
-            'Joue une partie pour entrer au classement.'
-          )}
-        </p>
-      )}
+      {me?.user && <MyRankLine kind={kind} country={country} mine={mine} />}
 
       {past.length > 0 && (
         <div className="mt-2">
@@ -159,6 +164,69 @@ export function LeaderboardPanel({ onClose, now }: { onClose: () => void; now: n
         </div>
       )}
     </aside>
+  );
+}
+
+/** « Ton rang » : celui de l'onglet ouvert, avec ce qu'il mesure (on ne mélange plus joueur, nation et clan). */
+function MyRankLine({
+  kind,
+  country,
+  mine,
+}: {
+  kind: LeaderboardKind;
+  country: string;
+  mine: MyRanks | null;
+}) {
+  let main: React.ReactNode;
+  let note: string | null = null;
+  const pts = (r: { rank: number; points: number }) => (
+    <>
+      <span className="font-display text-lg">#{r.rank}</span> · {r.points.toLocaleString('fr-FR')}{' '}
+      pts
+    </>
+  );
+  if (kind === 'players') {
+    if (!country) {
+      main = mine?.player ? (
+        <>Ton rang : {pts(mine.player)}</>
+      ) : (
+        'Joue une partie pour entrer au classement.'
+      );
+    } else if (country === mine?.countryCode) {
+      main = mine.playerCountry ? (
+        <>Ton rang dans ton pays : {pts(mine.playerCountry)}</>
+      ) : (
+        'Joue une partie pour entrer au classement de ton pays.'
+      );
+    } else {
+      main = 'Ce classement ne compte que les joueurs de ce pays.';
+    }
+  } else if (kind === 'nations') {
+    main = mine?.nation ? (
+      <>
+        {mine.nation.name} : {pts(mine.nation)}
+      </>
+    ) : (
+      'Ta nation n’a pas encore de points.'
+    );
+    if (mine?.factionKind === 'clan')
+      note = 'Tu combats pour ton clan : tes attaques ne rapportent rien à ta nation.';
+  } else {
+    main = mine?.clan ? (
+      <>
+        {mine.clan.name} : {pts(mine.clan)}
+      </>
+    ) : mine?.factionKind === 'clan' ? (
+      'Ton clan n’a pas encore de points.'
+    ) : (
+      'Tu n’es dans aucun clan : tu combats pour ta nation.'
+    );
+  }
+  return (
+    <div className="card-sm mt-3 bg-sky px-3 py-1.5 text-sm font-bold">
+      <p>{main}</p>
+      {note && <p className="text-xs font-medium text-ink/70">{note}</p>}
+    </div>
   );
 }
 

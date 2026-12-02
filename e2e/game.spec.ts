@@ -87,3 +87,32 @@ test('le serveur annonce un état sain', async ({ request }) => {
   const health = (await (await request.get('/api/health')).json()) as unknown;
   expect(health).toMatchObject({ status: 'ok', services: { db: 'up', redis: 'up' } });
 });
+
+test('une seule fenêtre ouverte à la fois, Échap ferme tout', async ({ page }) => {
+  const name = await joinAsGuest(page);
+  const board = page.getByRole('heading', { name: /Classements/ });
+  const progress = page.getByRole('heading', { name: 'Ma progression' });
+  const account = page.getByRole('heading', { name: 'Mes données' });
+
+  await page.getByRole('button', { name: 'Classements' }).click();
+  await expect(board).toBeVisible();
+  await page.getByRole('button', { name: /Niveau 1/ }).click();
+  await expect(progress).toBeVisible();
+  await expect(board).toBeHidden();
+  await page.getByRole('button', { name: new RegExp(name) }).click();
+  await expect(account).toBeVisible();
+  await expect(progress).toBeHidden();
+
+  // Une fiche de ville prend la place des fenêtres ; Échap la ferme.
+  await openCity(page, 'Lyon');
+  await expect(account).toBeHidden();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('aside').getByRole('heading', { name: 'Lyon' })).toBeHidden();
+
+  // Le classement « Clans » d'un joueur sans clan ne lui attribue aucun rang.
+  await page.getByRole('button', { name: 'Classements' }).click();
+  await page.getByRole('button', { name: 'Clans', exact: true }).click();
+  await expect(
+    page.getByText('Tu n’es dans aucun clan : tu combats pour ta nation.'),
+  ).toBeVisible();
+});

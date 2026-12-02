@@ -153,6 +153,9 @@ function ProgressPanel({
         {progress.missions.map((m) => (
           <Mission key={m.id} mission={m} />
         ))}
+        <a href="/regles" className="block text-xs font-bold underline">
+          Toutes les règles du jeu
+        </a>
         <p className="text-xs font-medium text-ink/60">
           Nouvelles missions dans {formatWait(Date.parse(progress.resetsAt) - now)}.
         </p>

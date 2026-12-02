@@ -125,7 +125,10 @@ export function OnboardingModal({ mode, onClose }: Props) {
           )}
 
           <p className="mt-4 text-center text-xs font-medium text-ink/60">
-            Aucune pub, aucun traceur.{' '}
+            <a href="/regles" className="underline">
+              Comment jouer
+            </a>{' '}
+            · Aucune pub, aucun traceur.{' '}
             <a href="/confidentialite" className="underline">
               Confidentialité
             </a>{' '}

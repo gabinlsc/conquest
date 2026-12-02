@@ -67,7 +67,7 @@ CONQUEST fait partie des jeux de [games.glsc.fr](https://games.glsc.fr) (+4, Le 
 
 ## Exploitation : sauvegardes, sécurité, données personnelles
 
-- **Sauvegardes** : chaque nuit à 3 h 17 (cron installé par `deploy.sh`), dump compressé de Postgres vérifié (`pg_restore --list`) puis gardé 14 jours dans `/var/backups/conquest`. Redis n'est pas sauvegardé : il se reconstruit depuis Postgres. Commandes : `… | sudo bash -s -- backup` (immédiate), `backups` (liste), `restore <fichier>` (arrête le serveur, sauvegarde l'état actuel, restaure, vide Redis, redémarre). Pour une copie hors du serveur, synchroniser ce dossier ailleurs (ex. `rsync` depuis une autre machine).
+- **Sauvegardes** : chaque nuit à 3 h 17 (cron installé par `deploy.sh`), dump compressé de Postgres vérifié (`pg_restore --list`) puis gardé 14 jours dans `/var/backups/conquest`. Redis n'est pas sauvegardé : il se reconstruit depuis Postgres. Commandes : `… | sudo bash -s -- backup` (immédiate), `backups` (liste), `restore <fichier>` (arrête le serveur, sauvegarde l'état actuel, restaure, vide Redis, redémarre). Copie hors du serveur : `… | sudo bash -s -- env BACKUP_REMOTE=utilisateur@machine:/chemin` (rsync par SSH après chaque sauvegarde ; la clé SSH de root doit être autorisée sur la machine distante).
 - **En-têtes de sécurité** : CSP stricte (uniquement ce site, plus les avatars Google/Discord), `X-Frame-Options: DENY`, `Permissions-Policy`, HSTS au niveau du proxy. Vérifiée dans un vrai navigateur : carte, WebSocket et épreuves sans aucune violation.
 - **Dépendances** : `pnpm audit --prod --audit-level high` bloque la CI ; correctifs imposés par `overrides` dans `pnpm-workspace.yaml` si besoin.
 - **Robustesse** : rotation des journaux Docker (3 × 10 Mo par service), healthchecks, arrêt propre (vidange Redis → Postgres), promesse rejetée journalisée, exception non rattrapée → arrêt et redémarrage par Docker.
@@ -79,6 +79,7 @@ CONQUEST fait partie des jeux de [games.glsc.fr](https://games.glsc.fr) (+4, Le 
 - `GET /api/cities/geojson` géométrie statique (ETag, cache) · `GET /api/world/state` factions + propriétaires · `GET /api/cities?bbox=&country=&q=&limit=&offset=` · `GET /api/cities/:id` · `GET /api/countries`.
 - Tests d'intégration : `TEST_DATABASE_URL=postgres://… pnpm test` (la base ciblée est vidée).
 - Fond de carte 100 % local (Natural Earth, polices statiques) : aucune dépendance à un service de tuiles.
+- Definition of Done et audit du produit : [`docs/DOD.md`](docs/DOD.md).
 - Attributions : GeoNames (CC BY 4.0), Natural Earth (domaine public), polices Open Sans (OFL).
 
 ## Auth & factions (phase 2)

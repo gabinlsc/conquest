@@ -31,9 +31,11 @@ export default function Regles() {
       <ul>
         <li>Choisis une ville sur la carte, puis une épreuve de 30 secondes.</li>
         <li>
-          <b>Réflexes</b> : touche les cibles avant qu’elles disparaissent. <b>Quiz géo</b> : dix
-          questions sur les pays et les villes. <b>Mémoire</b> : reproduis une séquence qui
-          s’allonge.
+          Huit épreuves au choix : <b>Réflexes</b> (touche les cibles), <b>Quiz géo</b> (pays et
+          capitales), <b>Mémoire</b> (une séquence qui s’allonge), <b>Drapeaux</b>, <b>Calcul</b>{' '}
+          mental, <b>Couleurs</b> (la couleur de l’encre, pas le mot), <b>Boussole</b> (la ville la
+          plus au nord, au sud…) et <b>Comptage</b> (des ronds d’une couleur). Les épreuves à
+          questions se jouent aussi au clavier (1 à 4).
         </li>
         <li>
           Ton score devient de l’<b>influence</b> (jusqu’à 100) pour ta faction sur cette ville.

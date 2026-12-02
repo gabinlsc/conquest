@@ -116,3 +116,23 @@ test('une seule fenêtre ouverte à la fois, Échap ferme tout', async ({ page }
     page.getByText('Tu n’es dans aucun clan : tu combats pour ta nation.'),
   ).toBeVisible();
 });
+
+test('les épreuves à questions se jouent au clavier et sont validées par le serveur', async ({
+  page,
+}) => {
+  await joinAsGuest(page);
+  await openCity(page, 'Lyon');
+  await page.getByRole('button', { name: /Défendre/ }).click();
+  await page.getByRole('button', { name: /Calcul/ }).click();
+  await expect(page.getByText(/^1 \/ 14$/)).toBeVisible();
+  await expect(page.getByText(/= \?/)).toBeVisible({ timeout: 6_000 }); // fin du compte à rebours
+  // Un humain lit puis répond : ~1 s par question.
+  const replay = page.getByRole('button', { name: 'Rejouer' });
+  for (let i = 0; i < 14 && !(await replay.isVisible()); i++) {
+    await page.waitForTimeout(1_000);
+    await page.keyboard.press(String(1 + (i % 4)));
+  }
+  await expect(replay).toBeVisible({ timeout: 40_000 });
+  await expect(page.getByText(/bonnes réponses sur 14/)).toBeVisible();
+  await expect(page.getByText('Partie non validée')).toBeHidden();
+});

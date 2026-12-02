@@ -2,6 +2,7 @@ import type { LightMyRequestResponse } from 'fastify';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
+  MINIGAME_IDS,
   MEMORY,
   QUIZ,
   memoryGame,
@@ -394,12 +395,13 @@ describe.skipIf(!url)('attaques et mini-jeux', () => {
     it('tire une épreuve au hasard quand le joueur ne choisit pas, parmi toutes celles qui existent', async () => {
       const p = await newPlayer('FR');
       const seen = new Set<string>();
-      for (let i = 0; i < 40 && seen.size < 3; i++) {
+      for (let i = 0; i < 300 && seen.size < MINIGAME_IDS.length; i++) {
         await clearCooldown();
+        await pool.query('UPDATE users SET energy = 20, energy_at = now()'); // l'énergie n'est pas le sujet ici
         const res = await p.call('POST', '/attacks', { cityId: BERLIN });
         seen.add(res.json<AttackStartResponse>().minigame);
       }
-      expect([...seen].sort()).toEqual(['memory', 'quiz', 'reflex']);
+      expect([...seen].sort()).toEqual([...MINIGAME_IDS].sort());
     });
 
     it('refuse une forme d’entrée propre à un autre jeu (400, sans consommer la partie)', async () => {

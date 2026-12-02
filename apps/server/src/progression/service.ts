@@ -36,9 +36,7 @@ async function dayStats(
     captures: number;
     defenses: number;
     foreign: number;
-    reflex: number;
-    quiz: number;
-    memory: number;
+    by_game: Record<string, number> | null;
     resets_at: Date;
   }>(
     `WITH bounds AS (
@@ -49,9 +47,11 @@ async function dayStats(
             count(a.id) FILTER (WHERE (a.effect->>'captured')::boolean)::int AS captures,
             count(a.id) FILTER (WHERE (a.effect->>'defended')::boolean)::int AS defenses,
             count(a.id) FILTER (WHERE a.supply_zone IS NOT NULL AND a.supply_zone <> 'home')::int AS foreign,
-            count(a.id) FILTER (WHERE a.minigame = 'reflex')::int AS reflex,
-            count(a.id) FILTER (WHERE a.minigame = 'quiz')::int AS quiz,
-            count(a.id) FILTER (WHERE a.minigame = 'memory')::int AS memory,
+            (SELECT jsonb_object_agg(g.minigame, g.n) FROM (
+               SELECT x.minigame, count(*)::int AS n FROM attacks x
+               WHERE x.user_id = $1 AND x.status = 'submitted' AND x.validated
+                 AND x.submitted_at >= (SELECT t0 FROM bounds) AND x.submitted_at < (SELECT t1 FROM bounds)
+               GROUP BY x.minigame) g) AS by_game,
             max(b.t1) AS resets_at
      FROM bounds b
      LEFT JOIN attacks a
@@ -66,7 +66,7 @@ async function dayStats(
     captures: r.captures,
     defenses: r.defenses,
     foreign: r.foreign,
-    byGame: { reflex: r.reflex, quiz: r.quiz, memory: r.memory },
+    byGame: r.by_game ?? {},
     resetsAt: r.resets_at,
   };
 }

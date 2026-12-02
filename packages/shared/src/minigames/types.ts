@@ -1,5 +1,14 @@
 /** Identifiants des mini-jeux. Ajouter un jeu = ajouter un id ici + l'enregistrer dans le registre du serveur. */
-export const MINIGAME_IDS = ['reflex', 'quiz', 'memory'] as const;
+export const MINIGAME_IDS = [
+  'reflex',
+  'quiz',
+  'memory',
+  'flags',
+  'math',
+  'colors',
+  'compass',
+  'count',
+] as const;
 export type MiniGameId = (typeof MINIGAME_IDS)[number];
 
 export interface ValidationResult {

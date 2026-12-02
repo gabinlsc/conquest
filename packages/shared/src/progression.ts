@@ -1,3 +1,5 @@
+import { MINIGAME_IDS, type MiniGameId } from './minigames/types';
+
 /**
  * RÈGLES DE PROGRESSION — fonctions pures partagées par le serveur (qui fait foi) et le client (qui affiche).
  *
@@ -169,7 +171,7 @@ export interface MissionDef {
   kind: MissionKind;
   goal: number;
   /** Pour `play_game` : l'épreuve à jouer. */
-  minigame?: 'reflex' | 'quiz' | 'memory';
+  minigame?: MiniGameId;
   label: string;
   xp: number;
 }
@@ -184,10 +186,19 @@ export interface DayStats {
   defenses: number;
   /** Attaques validées hors de son pays et hors des villes de sa faction. */
   foreign: number;
-  byGame: Partial<Record<'reflex' | 'quiz' | 'memory', number>>;
+  byGame: Partial<Record<MiniGameId, number>>;
 }
 
-const GAME_LABEL = { reflex: 'Réflexes', quiz: 'Quiz géo', memory: 'Mémoire' } as const;
+const GAME_LABEL: Record<MiniGameId, string> = {
+  reflex: 'Réflexes',
+  quiz: 'Quiz géo',
+  memory: 'Mémoire',
+  flags: 'Drapeaux',
+  math: 'Calcul',
+  colors: 'Couleurs',
+  compass: 'Boussole',
+  count: 'Comptage',
+};
 
 const POOL: ((r: () => number) => Omit<MissionDef, 'id'>)[] = [
   (r) => {
@@ -208,7 +219,7 @@ const POOL: ((r: () => number) => Omit<MissionDef, 'id'>)[] = [
     return { kind: 'defend', goal, label: `Renforce ${goal} villes de ta faction`, xp: 12 * goal };
   },
   (r) => {
-    const games = ['reflex', 'quiz', 'memory'] as const;
+    const games = MINIGAME_IDS;
     const minigame = games[Math.floor(r() * games.length)]!;
     const goal = 2 + Math.floor(r() * 2);
     return {

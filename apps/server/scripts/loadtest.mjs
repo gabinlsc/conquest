@@ -27,9 +27,11 @@ if (process.argv.includes('--probe-child')) {
   const sockets = Array.from({ length: 20 }, () => {
     const s = io(BASE, { path: '/ws', transports: ['websocket'], reconnection: false });
     s.on('connect', () => s.emit('sub', tiles));
-    s.on('delta', (d) => {
-      latencies.push(Date.now() - d.at);
-      timeline.push([Date.now(), Date.now() - d.at]);
+    s.on('deltas', (list) => {
+      for (const d of list) {
+        latencies.push(Date.now() - d.at);
+        timeline.push([Date.now(), Date.now() - d.at]);
+      }
     });
     return s;
   });
@@ -158,8 +160,8 @@ await pool(
       reconnection: false,
     });
     p.socket = s;
-    s.on('delta', () => {
-      deltas++;
+    s.on('deltas', (list) => {
+      deltas += list.length;
     });
     s.on('events', (list) => (events += list.length));
     let snapAt = 0;

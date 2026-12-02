@@ -233,7 +233,11 @@ export interface CityAlert {
 }
 
 export interface ServerToClientEvents {
-  delta: (d: CityDelta) => void;
+  /**
+   * Mises à jour de villes d'une tuile, regroupées par lots de 50 ms (dernier état de chaque ville seulement) :
+   * en rafale, un message par lot au lieu d'un par attaque et par client.
+   */
+  deltas: (list: CityDelta[]) => void;
   tiles: (s: TileSnapshot) => void;
   /** Événements du flux, regroupés par lots (du plus ancien au plus récent) pour limiter les écritures en rafale. */
   events: (list: GameEvent[]) => void;

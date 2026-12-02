@@ -205,6 +205,19 @@ export function attachGateway(
     io.to('feed').emit('events', batch);
   };
 
+  // Mises à jour de villes : regroupées par tuile toutes les 50 ms, en ne gardant que le dernier état de chaque
+  // ville. 300 attaques en 3 s sur une même zone suivie par 1 000 clients = 300 000 écritures sans lot,
+  // 30 000 avec (et bien moins quand plusieurs attaques visent la même ville).
+  const DELTA_BATCH_MS = 50;
+  let deltaBatch = new Map<string, Map<number, CityDelta>>();
+  let deltaTimer: ReturnType<typeof setTimeout> | null = null;
+  const flushDeltas = () => {
+    deltaTimer = null;
+    const batch = deltaBatch;
+    deltaBatch = new Map();
+    for (const [tile, cities] of batch) io.to(room(tile)).emit('deltas', [...cities.values()]);
+  };
+
   const presence = setInterval(
     () => io.emit('presence', { online: io.engine.clientsCount }),
     deps.presenceIntervalMs ?? 5_000,
@@ -214,7 +227,18 @@ export function attachGateway(
   return {
     io,
     online: () => io.engine.clientsCount,
-    delta: (tile: string, d: CityDelta) => void io.to(room(tile)).emit('delta', d),
+    delta: (tile: string, d: CityDelta) => {
+      let cities = deltaBatch.get(tile);
+      if (!cities) deltaBatch.set(tile, (cities = new Map<number, CityDelta>()));
+      const prev = cities.get(d.id);
+      // Une ville peut changer plusieurs fois dans le lot : seule la version la plus récente part.
+      if (!prev || d.ver > prev.ver)
+        cities.set(d.id, prev?.faction && !d.faction ? { ...d, faction: prev.faction } : d);
+      if (!deltaTimer) {
+        deltaTimer = setTimeout(flushDeltas, DELTA_BATCH_MS);
+        deltaTimer.unref();
+      }
+    },
     event: (e: GameEvent) => {
       feedBatch.push(e);
       if (!feedTimer) {
@@ -228,6 +252,7 @@ export function attachGateway(
     close: async () => {
       clearInterval(presence);
       if (feedTimer) clearTimeout(feedTimer);
+      if (deltaTimer) clearTimeout(deltaTimer);
       await io.close();
     },
   };

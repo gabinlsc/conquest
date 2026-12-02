@@ -18,6 +18,7 @@ import type pg from 'pg';
 import { AntiCheatService } from './anticheat/service';
 import { EffectService } from './attacks/effects';
 import { EventService } from './events/service';
+import type { ResultSink } from './glsc/results';
 import { Metrics } from './metrics';
 import { attachGateway, type Gateway } from './realtime/gateway';
 import { LeaderboardService } from './seasons/leaderboards';
@@ -32,6 +33,7 @@ import { WorldStore } from './world/store';
 export async function createTestWorld(
   pool: pg.Pool,
   redisUrl: string,
+  opts: { results?: ResultSink } = {},
 ): Promise<WorldServices & { redisReady: Promise<void>; metrics: Metrics }> {
   const redis = createRedis(redisUrl);
   const redisReady = new Promise<void>((resolve) => redis.once('ready', () => resolve()));
@@ -61,6 +63,7 @@ export async function createTestWorld(
     seasons,
     anticheat,
     metrics,
+    ...opts,
   });
   await store.hydrateIfEmpty(pool);
   await seasons.refresh();

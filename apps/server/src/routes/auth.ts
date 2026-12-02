@@ -1,4 +1,4 @@
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import {
   OAUTH_PROVIDERS,
   guessCountryFromAcceptLanguage,
@@ -11,7 +11,15 @@ import {
 import type { Db } from '../db/pool';
 import { AppError } from '../http-error';
 import { SESSION_COOKIE, createSession, destroySession } from '../auth/session';
-import { createGuest, getMe, loginWithOAuth, updateProfile } from '../auth/users';
+import {
+  createGuest,
+  getMe,
+  glscPidOf,
+  loginWithGlsc,
+  loginWithOAuth,
+  updateProfile,
+} from '../auth/users';
+import { GLSC_COOKIE, GLSC_PROFILE_PAGE, createGlscIdentify } from '../glsc/profiles';
 import {
   buildAuthorizeUrl,
   fetchProfile,
@@ -37,6 +45,8 @@ export function registerAuthRoutes(api: FastifyInstance, { db, env, fetchImpl }:
   const configured = OAUTH_PROVIDERS.filter((p) => providers[p]);
   const home = env.PUBLIC_URL.replace(/\/$/, '') + '/';
 
+  const identify = createGlscIdentify(env.PROFILES_URL, fetchImpl);
+
   const meResponse = async (
     userId: string | null,
     acceptLanguage?: string,
@@ -46,17 +56,74 @@ export function registerAuthRoutes(api: FastifyInstance, { db, env, fetchImpl }:
       ...base,
       countryHint: guessCountryFromAcceptLanguage(acceptLanguage),
       providers: configured,
+      glsc: identify
+        ? {
+            linked: userId ? (await glscPidOf(db, userId)) !== null : false,
+            profileUrl: GLSC_PROFILE_PAGE,
+          }
+        : null,
     };
+  };
+
+  /**
+   * Profil commun des jeux de glsc.fr : si le navigateur y est connecté, il l'est aussi ici, sans rien faire.
+   * Renvoie le compte à utiliser (et pose la session) ; sans profil, ou service indisponible : rien ne change.
+   */
+  const syncGlsc = async (req: FastifyRequest, reply: FastifyReply): Promise<string | null> => {
+    const sid = req.cookies[GLSC_COOKIE];
+    if (!identify || !sid) return req.userId;
+    const who = await identify(sid);
+    if (!who.pid || !who.name) return req.userId;
+    const userId = await loginWithGlsc(
+      db,
+      { pid: who.pid, name: who.name },
+      req.userId,
+      guessCountryFromAcceptLanguage(req.headers['accept-language']),
+    );
+    if (userId !== req.userId) {
+      // Autre compte (profil déjà lié ailleurs, ou première visite) : nouvelle session, l'ancienne est révoquée.
+      const old = req.cookies[SESSION_COOKIE];
+      if (old) await destroySession(db, old);
+      const { token, expiresAt } = await createSession(db, userId);
+      setSessionCookie(reply, env, token, expiresAt);
+      req.userId = userId;
+    }
+    return userId;
+  };
+
+  /** Un invité ne peut pas prendre le pseudo réservé par un profil glsc.fr. */
+  const assertGuestNameFree = async (req: FastifyRequest, name: string | undefined) => {
+    if (!identify || !name) return;
+    const who = await identify(req.cookies[GLSC_COOKIE], name);
+    if (!who.pid && !who.guestNameOk) {
+      throw new AppError(
+        409,
+        'ce pseudo appartient à un profil glsc.fr : connecte-toi à ton profil ou choisis-en un autre',
+        'name_reserved',
+      );
+    }
   };
 
   api.get('/me', async (req, reply) => {
     reply.header('Cache-Control', 'no-store');
-    return meResponse(req.userId, req.headers['accept-language']);
+    const userId = await syncGlsc(req, reply);
+    return meResponse(userId, req.headers['accept-language']);
   });
 
   api.patch('/me', async (req) => {
     const userId = requireUser(req);
-    await updateProfile(db, userId, patchMeSchema.parse(req.body));
+    const patch = patchMeSchema.parse(req.body);
+    if (patch.displayName !== undefined && identify) {
+      if (await glscPidOf(db, userId)) {
+        throw new AppError(
+          409,
+          'ton pseudo est celui de ton profil glsc.fr : change-le sur games.glsc.fr/profil',
+          'name_from_profile',
+        );
+      }
+      await assertGuestNameFree(req, patch.displayName);
+    }
+    await updateProfile(db, userId, patch);
     return meResponse(userId, req.headers['accept-language']);
   });
 
@@ -68,6 +135,11 @@ export function registerAuthRoutes(api: FastifyInstance, { db, env, fetchImpl }:
       // Déjà connecté : on ne crée pas de second compte, on renvoie l'existant.
       if (req.userId) return meResponse(req.userId, req.headers['accept-language']);
       const body = guestSchema.parse(req.body);
+      // Connecté à un profil glsc.fr : pas d'invité, on utilise le profil.
+      const fromProfile = await syncGlsc(req, reply);
+      if (fromProfile)
+        return reply.code(201).send(await meResponse(fromProfile, req.headers['accept-language']));
+      await assertGuestNameFree(req, body.displayName);
       const userId = await createGuest(db, body);
       const { token, expiresAt } = await createSession(db, userId);
       setSessionCookie(reply, env, token, expiresAt);

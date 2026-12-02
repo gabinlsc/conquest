@@ -85,6 +85,11 @@ export interface MeResponse {
   countryHint: string | null;
   /** Providers OAuth configurés côté serveur. */
   providers: OAuthProvider[];
+  /**
+   * Profil commun des jeux de glsc.fr (le même que sur +4, Le Président…). `null` : fonction désactivée sur ce serveur.
+   * `linked` : le compte courant est celui du profil (pseudo imposé par le profil).
+   */
+  glsc: { linked: boolean; profileUrl: string } | null;
 }
 
 export interface ClanSummary {

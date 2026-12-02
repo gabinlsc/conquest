@@ -1,0 +1,19 @@
+# Intégration aux jeux de glsc.fr (+4, Le Président, Petit Bac, Vortex) quand ils tournent sur la même machine.
+# Activée automatiquement par deploy.sh si le réseau Docker « glsc-games_default » existe (GLSC_GAMES=1 dans .env) :
+#  - le serveur rejoint ce réseau pour appeler le service de profils (http://profiles:3301, jamais exposé) :
+#    un joueur connecté à son profil sur games.glsc.fr l'est aussi sur CONQUEST ;
+#  - chaque attaque terminée est ajoutée à /var/lib/glsc-games/conquest/results.jsonl, que la sonde de
+#    admin.glsc.fr lit pour les classements et les succès de games.glsc.fr.
+services:
+  server:
+    environment:
+      PROFILES_URL: http://profiles:3301
+      RESULTS_FILE: /data/results.jsonl
+    volumes:
+      - /var/lib/glsc-games/conquest:/data
+    networks: [default, glsc]
+
+networks:
+  glsc:
+    external: true
+    name: glsc-games_default

@@ -48,6 +48,14 @@ Idempotent : la même commande met à jour. Les secrets sont générés dans `/o
 - **nginx de la machine** (si nginx occupe déjà les ports 80/443, par exemple pour d'autres sites) : le script **ne coupe rien**. Il ajoute un fichier de configuration dédié à ton domaine (`/etc/nginx/sites-available/conquest-<domaine>.conf`), obtient le certificat Let's Encrypt avec certbot (renouvellement automatique, rechargement de nginx inclus), teste la configuration avec `nginx -t` avant de recharger et **annule ses changements en cas d'erreur**. Les conteneurs n'écoutent alors que sur `127.0.0.1` (ports 3100 et 3101). Particularités gérées : WebSocket Socket.IO, compression du GeoJSON, `/metrics` masqué, `X-Forwarded-For` écrasé par l'IP réelle (sinon un client pourrait contourner les limites de débit), IPv6 uniquement si la machine le supporte, syntaxe HTTP/2 selon la version de nginx. Prérequis : l'enregistrement DNS A du domaine doit pointer vers le serveur.
 - Forcer un mode : `PROXY=nginx` ou `PROXY=caddy` ; e-mail de contact pour Let's Encrypt : `ACME_EMAIL=toi@exemple.fr`.
 
+## Profils et classements de glsc.fr
+
+CONQUEST fait partie des jeux de [games.glsc.fr](https://games.glsc.fr) (+4, Le Président, Petit Bac, Vortex) :
+
+- **Même profil partout** : le service de profils de glsc.fr pose un cookie `glsc_sid` sur `*.glsc.fr`. À chaque `GET /api/me`, le serveur le transmet (lui seul, jamais sa propre session) au service de profils sur le réseau interne (`PROFILES_URL`, `POST /identify`). Si le joueur est connecté à son profil, il l'est aussi sur CONQUEST, sans rien faire : nouveau compte au pseudo du profil, ou compte invité / Google / Discord existant auquel le profil est lié (progression conservée). Le pseudo suit celui du profil ; un invité ne peut pas prendre le pseudo d'un profil. Service absent ou en panne : tout le monde joue normalement, en invité.
+- **Classement commun** : chaque attaque appliquée ajoute une ligne à `RESULTS_FILE` (JSONL, format commun des jeux : `{v, t, game: "conquest", mode, players: [{name, pid?, bot, rank, won, score}]}`), une seule fois même si l'attaque est rejouée après une panne. `won` = la ville est tombée. Les bots et les invités au pseudo tiré au hasard n'y figurent pas. La sonde de admin.glsc.fr lit ce fichier pour les classements, les succès et les fiches de profil de games.glsc.fr.
+- **Déploiement** : si les jeux de glsc.fr tournent sur la même machine (réseau Docker `glsc-games_default`), `deploy.sh` ajoute `docker-compose.glsc.yml` : le serveur rejoint ce réseau et écrit dans `/var/lib/glsc-games/conquest/results.jsonl`. `GLSC_GAMES=0` pour s'en passer.
+
 ## Données & API (phase 1)
 
 - Villes : GeoNames `cities15000` (≈ 34 000 villes), importées par `pnpm import:geonames` (ou automatiquement par `deploy.sh` au premier déploiement). Chaque ville appartient d'abord à la faction de son pays ; un ré-import ne réinitialise jamais la propriété.

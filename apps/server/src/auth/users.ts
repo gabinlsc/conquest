@@ -117,7 +117,7 @@ export async function loginWithOAuth(
 
 async function createOAuthUser(
   client: Queryable,
-  profile: OAuthProfile,
+  profile: Pick<OAuthProfile, 'displayName' | 'avatarUrl'>,
   countryHint: string | null,
 ): Promise<string> {
   const known = countryHint
@@ -250,4 +250,75 @@ export async function updateProfile(
   } finally {
     client.release();
   }
+}
+
+/** Fournisseur « profil des jeux de glsc.fr » dans oauth_accounts (provider_user_id = identifiant du profil). */
+export const GLSC_PROVIDER = 'glsc';
+
+/**
+ * Connexion par le profil commun des jeux de glsc.fr (déjà vérifié par le service de profils) :
+ *  1. profil déjà lié à un compte -> ce compte (son pseudo suit celui du profil) ;
+ *  2. sinon, compte courant (invité ou Google/Discord) sans profil lié -> on y lie le profil (progression conservée) ;
+ *  3. sinon -> nouveau compte au pseudo du profil.
+ */
+export async function loginWithGlsc(
+  db: Db,
+  profile: { pid: string; name: string },
+  currentUserId: string | null,
+  countryHint: string | null,
+): Promise<string> {
+  const name = sanitizeDisplayName(profile.name);
+  const client = await db.connect();
+  try {
+    await client.query('BEGIN');
+    const existing = await client.query<{ user_id: string }>(
+      'SELECT user_id FROM oauth_accounts WHERE provider = $1 AND provider_user_id = $2',
+      [GLSC_PROVIDER, profile.pid],
+    );
+    let userId = existing.rows[0]?.user_id ?? null;
+    if (!userId && currentUserId) {
+      // Le compte courant ne doit pas déjà appartenir à un AUTRE profil (deux profils sur le même navigateur).
+      const other = await client.query(
+        'SELECT 1 FROM oauth_accounts WHERE provider = $1 AND user_id = $2',
+        [GLSC_PROVIDER, currentUserId],
+      );
+      if (!other.rowCount) {
+        const upd = await client.query<{ id: string }>(
+          `UPDATE users SET kind = 'oauth' WHERE id = $1 RETURNING id`,
+          [currentUserId],
+        );
+        userId = upd.rows[0]?.id ?? null;
+      }
+    }
+    if (!userId) {
+      userId = await createOAuthUser(client, { displayName: name, avatarUrl: null }, countryHint);
+    }
+    if (!existing.rows[0]) {
+      await client.query(
+        'INSERT INTO oauth_accounts (provider, provider_user_id, user_id) VALUES ($1, $2, $3)',
+        [GLSC_PROVIDER, profile.pid, userId],
+      );
+    }
+    // Le pseudo vient du profil (renommé sur games.glsc.fr -> renommé ici aussi).
+    await client.query('UPDATE users SET display_name = $2, last_seen_at = now() WHERE id = $1', [
+      userId,
+      name,
+    ]);
+    await client.query('COMMIT');
+    return userId;
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+/** Identifiant du profil glsc.fr lié à ce compte, ou null. */
+export async function glscPidOf(db: Pick<Db, 'query'>, userId: string): Promise<string | null> {
+  const { rows } = await db.query<{ provider_user_id: string }>(
+    'SELECT provider_user_id FROM oauth_accounts WHERE provider = $1 AND user_id = $2',
+    [GLSC_PROVIDER, userId],
+  );
+  return rows[0]?.provider_user_id ?? null;
 }

@@ -14,6 +14,7 @@ import {
   logout,
   patchMe,
 } from '@/lib/api';
+import { openPanel, togglePanel, usePanel } from '@/lib/panels';
 import { useAuth } from './AuthProvider';
 import { CountrySelect } from './CountrySelect';
 import { GlscLeaderboardLink, GlscProfileLink } from './GlscProfile';
@@ -22,7 +23,7 @@ const errMsg = (e: unknown) => (e instanceof ApiError ? e.message : 'Erreur rés
 
 export function AccountMenu({ onPlay }: { onPlay: () => void }) {
   const { me, status, refresh } = useAuth();
-  const [open, setOpen] = useState(false);
+  const open = usePanel() === 'account';
 
   if (status !== 'ready' || !me) return null;
   if (!me.user) {
@@ -36,7 +37,7 @@ export function AccountMenu({ onPlay }: { onPlay: () => void }) {
   const { user, faction } = me;
   return (
     <div className="relative">
-      <button onClick={() => setOpen((o) => !o)} className="btn bg-white">
+      <button onClick={() => togglePanel('account')} className="btn bg-white" aria-expanded={open}>
         <span
           className="inline-block h-4 w-4 rounded-full border-2 border-ink"
           style={{ background: faction?.color ?? '#d9d4c3' }}
@@ -46,7 +47,7 @@ export function AccountMenu({ onPlay }: { onPlay: () => void }) {
           <span className="hidden font-medium text-ink/60 sm:inline">· {faction.name}</span>
         )}
       </button>
-      {open && <Drawer onClose={() => setOpen(false)} onChanged={refresh} />}
+      {open && <Drawer onClose={() => openPanel(null)} onChanged={refresh} />}
     </div>
   );
 }
@@ -110,6 +111,8 @@ function Drawer({
         </p>
       )}
 
+      {faction && <FactionExplainer kind={faction.kind} name={faction.name} />}
+
       {faction?.kind !== 'clan' && <ClanBrowser busy={busy} run={run} />}
 
       <section className="space-y-2 border-t-3 border-dashed border-ink pt-3">
@@ -166,6 +169,41 @@ function Drawer({
         <LogOut className="h-4 w-4" strokeWidth={3} />
         Se déconnecter
       </button>
+    </div>
+  );
+}
+
+/**
+ * Nation ou clan : pour qui je combats, et ce que change un clan. Le joueur appartient à UNE faction à la fois ;
+ * c'est elle qui reçoit les villes prises et les points de ses attaques.
+ */
+function FactionExplainer({ kind, name }: { kind: 'country' | 'clan'; name: string }) {
+  return (
+    <div className="card-sm space-y-1 bg-cream p-3 text-xs font-medium">
+      {kind === 'country' ? (
+        <>
+          <p>
+            <b>Tu combats pour ta nation, {name}.</b> Les villes que tu prends prennent sa couleur
+            et tes points comptent pour elle.
+          </p>
+          <p>
+            Un <b>clan</b>, c’est une équipe de joueurs de n’importe quel pays, avec sa propre
+            couleur sur la carte. En le rejoignant, tes prochaines conquêtes iront au clan au lieu
+            de ta nation.
+          </p>
+        </>
+      ) : (
+        <>
+          <p>
+            <b>Tu combats pour ton clan, {name}.</b> Les villes que tu prends prennent sa couleur et
+            tes points comptent pour lui, pas pour ta nation.
+          </p>
+          <p>
+            Quitter le clan te ramène dans ta nation. Si le clan se dissout, ses villes reviennent à
+            leur pays.
+          </p>
+        </>
+      )}
     </div>
   );
 }

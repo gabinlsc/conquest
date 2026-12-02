@@ -71,7 +71,8 @@ export function OnboardingModal({ mode, onClose }: Props) {
             )}
           </h2>
           <p className="mt-2 text-sm font-medium text-ink/70">
-            Tu combats pour la faction de ton pays. Tu pourras fonder ou rejoindre un clan ensuite.
+            Tu combats d’abord pour ta nation (ton pays). Plus tard, tu pourras rejoindre ou fonder
+            un clan : une équipe de joueurs du monde entier, avec sa propre couleur sur la carte.
           </p>
 
           <div className="mt-4 space-y-3">

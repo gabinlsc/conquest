@@ -4,6 +4,7 @@ import { Check, Target, X, Zap } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { MissionDto, ProgressDto } from '@conquest/shared';
 import { ApiError } from '@/lib/api';
+import { openPanel, togglePanel, usePanel } from '@/lib/panels';
 import { claimMission, formatWait, refreshProgress, useProgress } from '@/lib/progress';
 
 /** Barre de progression au style du jeu (bordure épaisse, remplissage coloré). */
@@ -50,7 +51,7 @@ function useNow(active: boolean): number {
  */
 export function ProgressHud() {
   const progress = useProgress();
-  const [open, setOpen] = useState(false);
+  const open = usePanel() === 'progress';
   const now = useNow(!!progress?.energy.nextAt);
 
   useEffect(() => {
@@ -66,7 +67,7 @@ export function ProgressHud() {
   return (
     <div className="relative">
       <button
-        onClick={() => setOpen((o) => !o)}
+        onClick={() => togglePanel('progress')}
         className="btn bg-white"
         aria-expanded={open}
         aria-label={`Niveau ${progress.level.level}, énergie ${progress.energy.value} sur ${progress.energy.max}, missions du jour`}
@@ -83,7 +84,7 @@ export function ProgressHud() {
           </span>
         )}
       </button>
-      {open && <ProgressPanel progress={progress} now={now} onClose={() => setOpen(false)} />}
+      {open && <ProgressPanel progress={progress} now={now} onClose={() => openPanel(null)} />}
     </div>
   );
 }

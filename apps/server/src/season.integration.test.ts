@@ -178,7 +178,12 @@ describe.skipIf(!dbUrl || !redisUrl)('saisons, classements, anti-triche', () => 
 
       const mine = (await founder.call('GET', '/leaderboards/me')).json<MyRanks>();
       expect(mine.player?.rank).toBeGreaterThan(0);
-      expect(mine.faction).toMatchObject({ kind: 'clan', name: 'Podium' });
+      // Un rang par classement : le clan dans « Clans », sa nation (sans ses points) dans « Nations ».
+      expect(mine.factionKind).toBe('clan');
+      expect(mine.clan).toMatchObject({ name: 'Podium', rank: expect.any(Number) as number });
+      expect(mine.playerCountry).toMatchObject({ countryCode: 'ES' });
+      expect(mine.playerCountry!.points).toBe(mine.player!.points);
+      expect(mine.nation === null || mine.nation.name === 'Spain').toBe(true);
       const anon = await app.inject({ url: '/api/leaderboards/me' });
       expect(anon.statusCode).toBe(401);
     });

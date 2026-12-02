@@ -8,3 +8,5 @@ onlyBuiltDependencies:
 
 overrides:
   typescript: ~5.9.3
+  # Correctif de sécurité imposé aux dépendances indirectes (GHSA-37g9-w4hg-h9qr ; pnpm audit --prod en CI).
+  ws@>=8.0.0 <8.23.0: '>=8.23.0'

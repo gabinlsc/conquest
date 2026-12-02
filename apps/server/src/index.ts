@@ -132,6 +132,17 @@ async function main(): Promise<void> {
   // Mode dégradé : rejoue les attaques validées pendant une panne de Redis.
   every(10_000, 'réconciliation', () => effects.reconcile());
 
+  // ---- Erreurs non rattrapées ----
+  // Une promesse rejetée sans gestionnaire est journalisée (le serveur continue) ; une exception non rattrapée
+  // laisse le process dans un état inconnu : on la journalise et on quitte, Docker redémarre le conteneur.
+  process.on('unhandledRejection', (reason) =>
+    app.log.error({ err: reason }, 'promesse rejetée non gérée'),
+  );
+  process.on('uncaughtException', (err) => {
+    app.log.fatal({ err }, 'exception non rattrapée : arrêt');
+    process.exit(1);
+  });
+
   // ---- Arrêt propre ----
   for (const signal of ['SIGINT', 'SIGTERM'] as const) {
     process.once(signal, () => {

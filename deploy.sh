@@ -129,6 +129,18 @@ set_env() {
 
 case "$CMD" in
   status) compose ps; exit 0 ;;
+  # Sauvegardes de la base (chaque nuit à 3 h 17, 14 jours gardés dans /var/backups/conquest) :
+  #   ... | sudo bash -s -- backup            sauvegarde immédiate
+  #   ... | sudo bash -s -- backups           liste des sauvegardes
+  #   ... | sudo bash -s -- restore <fichier> restauration (une sauvegarde de l'état actuel est faite avant)
+  backup) export INSTALL_DIR; bash "$INSTALL_DIR/infra/backup/backup.sh"; exit 0 ;;
+  backups) ls -lh /var/backups/conquest/ 2>/dev/null || log "Aucune sauvegarde pour l'instant."; exit 0 ;;
+  restore)
+    shift
+    [ -n "${1:-}" ] || die "usage : restore /var/backups/conquest/conquest-AAAAMMJJ-HHMMSS.dump"
+    export INSTALL_DIR; bash "$INSTALL_DIR/infra/backup/restore.sh" "$1"
+    exit 0
+    ;;
   logs) compose logs -f --tail=100; exit 0 ;;
   down) compose down; exit 0 ;;
   # Revue anti-triche : ... | sudo bash -s -- anticheat report   |   anticheat unban <userId>
@@ -375,6 +387,13 @@ if grep -q '^MONITORING=1' "$ENV_FILE"; then
   gp="$(grep '^GRAFANA_PORT=' "$ENV_FILE" | cut -d= -f2)"; gp="${gp:-3030}"
   log "Grafana : ssh -L 3030:127.0.0.1:$gp <utilisateur>@<serveur> puis http://localhost:3030 (admin / $(grep '^GRAFANA_PASSWORD=' "$ENV_FILE" | cut -d= -f2))"
 fi
+# Sauvegarde quotidienne de la base (Postgres) : 3 h 17, 14 jours conservés. Idempotent.
+cat >/etc/cron.d/conquest-backup <<CRON
+# CONQUEST : sauvegarde de la base (installé par deploy.sh). Restaurer : deploy.sh restore <fichier>
+17 3 * * * root INSTALL_DIR=$INSTALL_DIR bash $INSTALL_DIR/infra/backup/backup.sh >>/var/log/conquest-backup.log 2>&1
+CRON
+chmod 644 /etc/cron.d/conquest-backup
+log "Sauvegarde automatique : chaque nuit dans /var/backups/conquest (14 jours). Restaurer : ... | bash -s -- restore <fichier>"
 docker image prune -f >/dev/null 2>&1 || true
 exit 0
 }

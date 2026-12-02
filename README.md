@@ -65,6 +65,14 @@ CONQUEST fait partie des jeux de [games.glsc.fr](https://games.glsc.fr) (+4, Le 
 - **Classement commun** : chaque attaque appliquée ajoute une ligne à `RESULTS_FILE` (JSONL, format commun des jeux : `{v, t, game: "conquest", mode, players: [{name, pid?, bot, rank, won, score}]}`), une seule fois même si l'attaque est rejouée après une panne. `won` = la ville est tombée. Les bots et les invités au pseudo tiré au hasard n'y figurent pas. La sonde de admin.glsc.fr lit ce fichier pour les classements, les succès et les fiches de profil de games.glsc.fr.
 - **Déploiement** : si les jeux de glsc.fr tournent sur la même machine (réseau Docker `glsc-games_default`), `deploy.sh` ajoute `docker-compose.glsc.yml` : le serveur rejoint ce réseau et écrit dans `/var/lib/glsc-games/conquest/results.jsonl`. `GLSC_GAMES=0` pour s'en passer.
 
+## Exploitation : sauvegardes, sécurité, données personnelles
+
+- **Sauvegardes** : chaque nuit à 3 h 17 (cron installé par `deploy.sh`), dump compressé de Postgres vérifié (`pg_restore --list`) puis gardé 14 jours dans `/var/backups/conquest`. Redis n'est pas sauvegardé : il se reconstruit depuis Postgres. Commandes : `… | sudo bash -s -- backup` (immédiate), `backups` (liste), `restore <fichier>` (arrête le serveur, sauvegarde l'état actuel, restaure, vide Redis, redémarre). Pour une copie hors du serveur, synchroniser ce dossier ailleurs (ex. `rsync` depuis une autre machine).
+- **En-têtes de sécurité** : CSP stricte (uniquement ce site, plus les avatars Google/Discord), `X-Frame-Options: DENY`, `Permissions-Policy`, HSTS au niveau du proxy. Vérifiée dans un vrai navigateur : carte, WebSocket et épreuves sans aucune violation.
+- **Dépendances** : `pnpm audit --prod --audit-level high` bloque la CI ; correctifs imposés par `overrides` dans `pnpm-workspace.yaml` si besoin.
+- **Robustesse** : rotation des journaux Docker (3 × 10 Mo par service), healthchecks, arrêt propre (vidange Redis → Postgres), promesse rejetée journalisée, exception non rattrapée → arrêt et redémarrage par Docker.
+- **RGPD** : export (`GET /api/me/export`) et suppression du compte (`DELETE /api/me`) depuis le menu du compte ; données anti-triche effacées après 90 jours, invités inaccessibles supprimés après 30 jours ; pages `/confidentialite` et `/mentions-legales`.
+
 ## Données & API (phase 1)
 
 - Villes : GeoNames `cities15000` (≈ 34 000 villes), importées par `pnpm import:geonames` (ou automatiquement par `deploy.sh` au premier déploiement). Chaque ville appartient d'abord à la faction de son pays ; un ré-import ne réinitialise jamais la propriété.

@@ -17,7 +17,7 @@ check() { # $1 = gabarit, $2 = variante http2 ("old" | "new"), $3 = ipv6 ("v6" |
       -e "s|__HTTP2_LISTEN__|$http2_listen|g" -e "s|__HTTP2_DIRECTIVE__|$http2_line|" \
       -e "s|/etc/letsencrypt/live/conquest.test/fullchain.pem|$tmp/cert.pem|" \
       -e "s|/etc/letsencrypt/live/conquest.test/privkey.pem|$tmp/key.pem|" "$here/$1" >"$tmp/site.conf"
-  printf 'events {}\nhttp {\n  access_log off;\n  include %s/site.conf;\n}\n' "$tmp" >"$tmp/nginx.conf"
+  printf 'pid %s/nginx.pid;\nevents {}\nhttp {\n  access_log off;\n  include %s/site.conf;\n}\n' "$tmp" "$tmp" >"$tmp/nginx.conf"
   if [ "$http2_line" ] && ! nginx -v 2>&1 | grep -qE '/(1\.(2[5-9]|[3-9][0-9])|[2-9]\.)'; then
     echo "  (ignoré : « http2 on; » demande nginx >= 1.25.1)"; return 0
   fi

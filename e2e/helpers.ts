@@ -43,16 +43,20 @@ export async function playReflex(page: Page): Promise<void> {
   const clicked = new Set<string>();
   const deadline = Date.now() + 60_000;
   while (Date.now() < deadline && !(await replay.isVisible())) {
-    for (const t of await page.locator('[class*="bg-coral/30"]').all()) {
-      const key = (await t.getAttribute('style').catch(() => null)) ?? '';
-      if (!key || clicked.has(key)) continue;
-      const first = seen.get(key) ?? Date.now();
-      seen.set(key, first);
+    // Lecture instantanée de toutes les cibles (pas de localisateur indexé : une cible disparue le ferait attendre).
+    const targets = await page.$$eval('[class*="bg-coral/30"]', (els) =>
+      els.map((e) => {
+        const r = e.getBoundingClientRect();
+        return { key: e.getAttribute('style') ?? '', x: r.x + r.width / 2, y: r.y + r.height / 2 };
+      }),
+    );
+    for (const t of targets) {
+      if (!t.key || clicked.has(t.key)) continue;
+      const first = seen.get(t.key) ?? Date.now();
+      seen.set(t.key, first);
       if (Date.now() - first < 300) continue;
-      const box = await t.boundingBox().catch(() => null);
-      if (!box) continue;
-      clicked.add(key);
-      await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+      clicked.add(t.key);
+      await page.mouse.click(t.x, t.y);
     }
     await page.waitForTimeout(50);
   }

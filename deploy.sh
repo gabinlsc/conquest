@@ -207,10 +207,11 @@ esac
 # ---------- 1. Paquets de base + Docker ----------
 if ! command -v apt-get >/dev/null; then die "Seuls Debian/Ubuntu sont supportés."; fi
 export DEBIAN_FRONTEND=noninteractive
-if ! command -v git >/dev/null || ! command -v curl >/dev/null || ! command -v openssl >/dev/null; then
-  log "Installation de git, curl, openssl…"
+if ! command -v git >/dev/null || ! command -v curl >/dev/null || ! command -v openssl >/dev/null \
+  || ! command -v rsync >/dev/null; then
+  log "Installation de git, curl, openssl, rsync…"
   apt-get update -qq
-  apt-get install -y -qq git curl openssl ca-certificates
+  apt-get install -y -qq git curl openssl ca-certificates rsync
 fi
 
 if ! command -v docker >/dev/null || ! docker compose version >/dev/null 2>&1; then

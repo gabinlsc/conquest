@@ -245,7 +245,7 @@ describe.skipIf(!dbUrl || !redisUrl)('monde temps réel', () => {
   }
   const waitFor = <T>(
     s: ClientSocket,
-    event: 'delta' | 'tiles' | 'presence' | 'feed:init',
+    event: 'tiles' | 'presence' | 'feed:init',
     pick?: (v: T) => boolean,
   ) =>
     new Promise<T>((resolve, reject) => {
@@ -257,6 +257,19 @@ describe.skipIf(!dbUrl || !redisUrl)('monde temps réel', () => {
         resolve(v);
       };
       (s as Socket).on(event, handler);
+    });
+  /** Attend une mise à jour de ville (livrées par lots de tuile) satisfaisant `pick`. */
+  const waitDelta = (s: ClientSocket, pick: (d: CityDelta) => boolean) =>
+    new Promise<CityDelta>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('délai dépassé : deltas')), 4000);
+      const handler = (list: CityDelta[]) => {
+        const hit = list.find(pick);
+        if (!hit) return;
+        clearTimeout(timer);
+        (s as Socket).off('deltas', handler);
+        resolve(hit);
+      };
+      (s as Socket).on('deltas', handler);
     });
   /** Attend un événement du flux (livré par lots) satisfaisant `pick`. */
   const waitEvent = (s: ClientSocket, pick: (e: GameEvent) => boolean) =>
@@ -275,7 +288,7 @@ describe.skipIf(!dbUrl || !redisUrl)('monde temps réel', () => {
     new Promise<string[]>((resolve) => s.emit('sub', tiles, (r) => resolve(r.tiles)));
   const collect = (s: ClientSocket) => {
     const got: CityDelta[] = [];
-    s.on('delta', (d) => got.push(d));
+    s.on('deltas', (list) => got.push(...list));
     return got;
   };
 
@@ -416,7 +429,7 @@ describe.skipIf(!dbUrl || !redisUrl)('monde temps réel', () => {
       expect(entry?.[1]).toBe(es);
       expect(snap.factions.some((f) => f.id === es)).toBe(true);
 
-      const delta = waitFor<CityDelta>(near, 'delta', (d) => d.id === SANT_CUGAT);
+      const delta = waitDelta(near, (d) => d.id === SANT_CUGAT);
       const jp = await newPlayer('JP');
       const jp2 = await newPlayer('JP');
       await playAttack(jp, SANT_CUGAT);
@@ -523,7 +536,7 @@ describe.skipIf(!dbUrl || !redisUrl)('monde temps réel', () => {
         return s;
       })();
       await subscribe(watcher, [tileOf(2.35, 48.85)]);
-      const delta = waitFor<CityDelta>(watcher, 'delta', (d) => d.id === PARIS);
+      const delta = waitDelta(watcher, (d) => d.id === PARIS);
 
       expect(
         (await owner.call('POST', '/clans/leave')).json<{ disbanded: boolean }>().disbanded,

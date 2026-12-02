@@ -249,7 +249,7 @@ describe.skipIf(!dbUrl || !redisUrl)('alertes, bots, métriques', () => {
       await bots.init();
       const watcher = await client();
       const deltas: number[] = [];
-      watcher.s.on('delta', (d) => deltas.push(d.id));
+      watcher.s.on('deltas', (list) => deltas.push(...list.map((d) => d.id)));
       await new Promise<void>((r) =>
         watcher.s.emit('sub', ['8:5', '8:6', '11:6', '4:5', '15:5'], () => r()),
       );

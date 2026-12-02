@@ -12,6 +12,7 @@ import {
   type GameEvent,
   type SeasonInfo,
   type Supply,
+  type CityDelta,
 } from '@conquest/shared';
 import { fetchCitiesGeoJson, fetchCity, fetchSeason, fetchSupply } from '@/lib/api';
 import { useProgress } from '@/lib/progress';
@@ -208,7 +209,10 @@ export default function WorldMap() {
       for (const f of snap.factions) factionsRef.current.set(f.id, f);
       for (const [id, owner, ver] of snap.cities) applyEntry(id, owner, ver);
     });
-    rt.on('delta', (d) => {
+    rt.on('deltas', (list) => {
+      for (const d of list) applyDelta(d);
+    });
+    const applyDelta = (d: CityDelta) => {
       if (d.faction) factionsRef.current.set(d.faction.id, d.faction);
       const previous = knownRef.current.get(d.id);
       applyEntry(d.id, d.owner, d.ver);
@@ -223,7 +227,7 @@ export default function WorldMap() {
         }
       }
       if (selectedRef.current === d.id) refreshSelected(d.id);
-    });
+    };
     rt.on('alert', (a) => {
       setAlerts((prev) => [a, ...prev.filter((x) => x.id !== a.id)].slice(0, 5));
       sfx.alert();

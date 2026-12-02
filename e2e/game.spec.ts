@@ -84,6 +84,6 @@ test.describe('mes données', () => {
 });
 
 test('le serveur annonce un état sain', async ({ request }) => {
-  const health = await (await request.get('/api/health')).json();
+  const health = (await (await request.get('/api/health')).json()) as unknown;
   expect(health).toMatchObject({ status: 'ok', services: { db: 'up', redis: 'up' } });
 });

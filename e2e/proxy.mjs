@@ -31,7 +31,7 @@ const server = createServer((req, res) => {
 // WebSocket (Socket.IO) : on relaie la requête d'upgrade telle quelle puis les deux flux.
 server.on('upgrade', (req, socket, head) => {
   const up = connect(portFor(req.url), '127.0.0.1', () => {
-    const headers = Object.entries(req.headers).map(([k, v]) => `${k}: ${v}`);
+    const headers = Object.entries(req.headers).map(([k, v]) => `${k}: ${String(v)}`);
     up.write(`${req.method} ${req.url} HTTP/1.1\r\n${headers.join('\r\n')}\r\n\r\n`);
     up.write(head);
     up.pipe(socket);

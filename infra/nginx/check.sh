@@ -10,7 +10,7 @@ openssl req -x509 -nodes -newkey rsa:2048 -days 1 -subj "/CN=conquest.test" \
   -keyout "$tmp/key.pem" -out "$tmp/cert.pem" 2>/dev/null
 
 check() { # $1 = gabarit, $2 = variante http2 ("old" | "new"), $3 = ipv6 ("v6" | "v4")
-  local http2_listen="" http2_line="" filter="b"
+  local http2_listen="" http2_line="" filter="s/^//"
   if [ "$2" = old ]; then http2_listen=" http2"; else http2_line="http2 on;"; fi
   if [ "$3" = v4 ]; then filter='/\[::\]/d'; fi
   sed -e "$filter" -e "s|__DOMAIN__|conquest.test|g" -e "s|__WEB_PORT__|3100|g" -e "s|__API_PORT__|3101|g" \

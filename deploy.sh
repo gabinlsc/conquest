@@ -63,7 +63,7 @@ setup_host_nginx() {
   if version_ge "$ver" 1.25.1; then http2_line="http2 on;"; else http2_listen=" http2"; http2_line=""; fi
 
   # IPv6 : les lignes `listen [::]` ne sont émises que si la machine le gère (sinon nginx refuse de démarrer).
-  local ipv6_filter="b"
+  local ipv6_filter="s/^//" # sans effet (et surtout pas « b », qui sauterait toutes les substitutions)
   grep -q . /proc/net/if_inet6 2>/dev/null || ipv6_filter='/\[::\]/d'
   render() {
     sed -e "$ipv6_filter" -e "s|__DOMAIN__|$domain|g" -e "s|__WEB_PORT__|$web_port|g" -e "s|__API_PORT__|$api_port|g" \

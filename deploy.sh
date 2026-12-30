@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# CONQUEST — déploiement automatisé sur un VPS Ubuntu/Debian.
+# Conquest — déploiement automatisé sur un VPS Ubuntu/Debian.
 #
 # Premier déploiement (en root) :
 #   curl -fsSL https://raw.githubusercontent.com/gabinlsc/conquest/main/deploy.sh \
@@ -272,7 +272,7 @@ pick_port API_PORT 3101 server
 pick_port GRAFANA_PORT 3030 grafana
 if [ "$PROXY_MODE" = nginx ]; then log "Ports locaux : front $WEB_PORT, API $API_PORT"; fi
 
-# Jeux de glsc.fr sur cette machine (+4, Le Président…) : CONQUEST partage leurs profils et leurs classements.
+# Jeux de glsc.fr sur cette machine (+4, Le Président…) : Conquest partage leurs profils et leurs classements.
 # Détecté à chaque déploiement (réseau Docker des jeux présent) ; GLSC_GAMES=0 le désactive (mémorisé), =1 le réactive.
 if [ "$(stored_port GLSC_GAMES)" != 0 ] || [ "${GLSC_GAMES:-}" = 1 ]; then
   if glsc_network_up; then
@@ -390,7 +390,7 @@ if grep -q '^MONITORING=1' "$ENV_FILE"; then
 fi
 # Sauvegarde quotidienne de la base (Postgres) : 3 h 17, 14 jours conservés. Idempotent.
 cat >/etc/cron.d/conquest-backup <<CRON
-# CONQUEST : sauvegarde de la base (installé par deploy.sh). Restaurer : deploy.sh restore <fichier>
+# Conquest : sauvegarde de la base (installé par deploy.sh). Restaurer : deploy.sh restore <fichier>
 17 3 * * * root INSTALL_DIR=$INSTALL_DIR bash $INSTALL_DIR/infra/backup/backup.sh >>/var/log/conquest-backup.log 2>&1
 CRON
 chmod 644 /etc/cron.d/conquest-backup

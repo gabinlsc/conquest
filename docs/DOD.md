@@ -1,4 +1,4 @@
-# Definition of Done — CONQUEST
+# Definition of Done — Conquest
 
 Deux niveaux :
 

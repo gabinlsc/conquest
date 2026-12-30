@@ -10,7 +10,7 @@ import {
 } from '@conquest/shared';
 import { LegalPage } from '@/components/LegalPage';
 
-export const metadata: Metadata = { title: 'Comment jouer · CONQUEST' };
+export const metadata: Metadata = { title: 'Comment jouer · Conquest' };
 
 /** Règles du jeu, tirées des constantes partagées : elles ne peuvent pas diverger du serveur. */
 export default function Regles() {

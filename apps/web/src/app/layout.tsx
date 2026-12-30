@@ -4,7 +4,7 @@ import { AuthProvider } from '@/components/AuthProvider';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'CONQUEST',
+  title: 'Conquest',
   description: 'Conquiers le monde, ville par ville.',
 };
 

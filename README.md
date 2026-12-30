@@ -1,4 +1,4 @@
-# CONQUEST
+# Conquest
 
 Jeu de conquête de territoire massivement multijoueur : une carte du monde partagée en temps réel, des villes à capturer via des mini-jeux de 30 secondes.
 
@@ -59,9 +59,9 @@ Règles pures et testées dans `packages/shared/src/progression.ts` ; le serveur
 
 ## Profils et classements de glsc.fr
 
-CONQUEST fait partie des jeux de [games.glsc.fr](https://games.glsc.fr) (+4, Le Président, Petit Bac, Vortex) :
+Conquest fait partie des jeux de [games.glsc.fr](https://games.glsc.fr) (+4, Le Président, Petit Bac, Vortex) :
 
-- **Même profil partout** : le service de profils de glsc.fr pose un cookie `glsc_sid` sur `*.glsc.fr`. À chaque `GET /api/me`, le serveur le transmet (lui seul, jamais sa propre session) au service de profils sur le réseau interne (`PROFILES_URL`, `POST /identify`). Si le joueur est connecté à son profil, il l'est aussi sur CONQUEST, sans rien faire : nouveau compte au pseudo du profil, ou compte invité / Google / Discord existant auquel le profil est lié (progression conservée). Le pseudo suit celui du profil ; un invité ne peut pas prendre le pseudo d'un profil. Service absent ou en panne : tout le monde joue normalement, en invité.
+- **Même profil partout** : le service de profils de glsc.fr pose un cookie `glsc_sid` sur `*.glsc.fr`. À chaque `GET /api/me`, le serveur le transmet (lui seul, jamais sa propre session) au service de profils sur le réseau interne (`PROFILES_URL`, `POST /identify`). Si le joueur est connecté à son profil, il l'est aussi sur Conquest, sans rien faire : nouveau compte au pseudo du profil, ou compte invité / Google / Discord existant auquel le profil est lié (progression conservée). Le pseudo suit celui du profil ; un invité ne peut pas prendre le pseudo d'un profil. Service absent ou en panne : tout le monde joue normalement, en invité.
 - **Classement commun** : chaque attaque appliquée ajoute une ligne à `RESULTS_FILE` (JSONL, format commun des jeux : `{v, t, game: "conquest", mode, players: [{name, pid?, bot, rank, won, score}]}`), une seule fois même si l'attaque est rejouée après une panne. `won` = la ville est tombée. Les bots et les invités au pseudo tiré au hasard n'y figurent pas. La sonde de admin.glsc.fr lit ce fichier pour les classements, les succès et les fiches de profil de games.glsc.fr.
 - **Déploiement** : si les jeux de glsc.fr tournent sur la même machine (réseau Docker `glsc-games_default`), `deploy.sh` ajoute `docker-compose.glsc.yml` : le serveur rejoint ce réseau et écrit dans `/var/lib/glsc-games/conquest/results.jsonl`. `GLSC_GAMES=0` pour s'en passer.
 

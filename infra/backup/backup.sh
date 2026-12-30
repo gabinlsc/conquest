@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Sauvegarde de la base CONQUEST (Postgres = source de vérité ; Redis se reconstruit depuis elle).
+# Sauvegarde de la base Conquest (Postgres = source de vérité ; Redis se reconstruit depuis elle).
 # Lancé chaque nuit par /etc/cron.d/conquest-backup (installé par deploy.sh) ou à la main : deploy.sh backup.
 #   - dump compressé (format custom de pg_dump) dans BACKUP_DIR, écrit d'abord en .part puis renommé :
 #     un dump interrompu n'est jamais pris pour une sauvegarde valide ;

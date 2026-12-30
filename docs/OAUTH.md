@@ -18,7 +18,7 @@ Les deux URL de callback sont les seules choses à recopier **exactement** (au c
 1. Va sur <https://console.cloud.google.com> et crée un projet (menu en haut → **Nouveau projet** → « Conquest »).
 2. Menu **API et services → Écran de consentement OAuth** (ou « Google Auth Platform ») :
    - type d'utilisateur : **Externe** ;
-   - nom de l'application : `CONQUEST`, e-mail d'assistance : le tien ;
+   - nom de l'application : `Conquest`, e-mail d'assistance : le tien ;
    - **Champs d'application** : ajoute uniquement `openid` et `profile` (non sensibles : aucune validation Google requise) ;
    - **Publie l'application** (« En production »). Tant qu'elle reste en mode « Test », seuls les comptes ajoutés à la main peuvent se connecter.
 3. Menu **Identifiants → Créer des identifiants → ID client OAuth** :
@@ -29,7 +29,7 @@ Les deux URL de callback sont les seules choses à recopier **exactement** (au c
 
 ## 2. Discord
 
-1. Va sur <https://discord.com/developers/applications> → **New Application** → « CONQUEST ».
+1. Va sur <https://discord.com/developers/applications> → **New Application** → « Conquest ».
 2. Menu **OAuth2** :
    - **Redirects → Add Redirect** : `https://conquest.glsc.fr/api/auth/oauth/discord/callback` puis **Save Changes** ;
    - **Client ID** : visible en haut de la page ;

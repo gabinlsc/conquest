@@ -1,14 +1,14 @@
 import type { Metadata } from 'next';
 import { LegalPage } from '@/components/LegalPage';
 
-export const metadata: Metadata = { title: 'Mentions légales · CONQUEST' };
+export const metadata: Metadata = { title: 'Mentions légales · Conquest' };
 
 export default function MentionsLegales() {
   return (
     <LegalPage title="Mentions légales" updated="2 décembre 2026">
       <h2>Éditeur</h2>
       <p>
-        CONQUEST est un jeu gratuit, sans publicité ni achat, édité à titre personnel par Gabin
+        Conquest est un jeu gratuit, sans publicité ni achat, édité à titre personnel par Gabin
         LESCOAT. Contact : <a href="mailto:pro@glsc.fr">pro@glsc.fr</a>. Directeur de la publication
         : Gabin LESCOAT.
       </p>

@@ -3,7 +3,7 @@
 import { Trophy, UserRound } from 'lucide-react';
 import type { MeResponse } from '@conquest/shared';
 
-/** Classement de CONQUEST parmi les jeux de glsc.fr. */
+/** Classement de Conquest parmi les jeux de glsc.fr. */
 export const GLSC_LEADERBOARD = 'https://games.glsc.fr/#classements-conquest';
 
 /**

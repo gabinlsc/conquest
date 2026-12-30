@@ -1,13 +1,13 @@
 import type { Metadata } from 'next';
 import { LegalPage } from '@/components/LegalPage';
 
-export const metadata: Metadata = { title: 'Confidentialité · CONQUEST' };
+export const metadata: Metadata = { title: 'Confidentialité · Conquest' };
 
 export default function Confidentialite() {
   return (
     <LegalPage title="Confidentialité" updated="2 décembre 2026">
       <p>
-        CONQUEST collecte le strict nécessaire pour faire fonctionner le jeu. Pas de publicité, pas
+        Conquest collecte le strict nécessaire pour faire fonctionner le jeu. Pas de publicité, pas
         de mesure d’audience, pas de traceur tiers : la carte, les polices et les données sont
         servies depuis ce site.
       </p>

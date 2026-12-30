@@ -2,7 +2,7 @@
   "name": "conquest",
   "private": true,
   "version": "0.0.0",
-  "description": "CONQUEST — jeu de conquête de territoire massivement multijoueur sur carte du monde",
+  "description": "Conquest — jeu de conquête de territoire massivement multijoueur sur carte du monde",
   "packageManager": "pnpm@10.28.0",
   "engines": {
     "node": ">=22"

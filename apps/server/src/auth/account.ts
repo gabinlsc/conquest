@@ -27,7 +27,7 @@ export async function exportAccount(db: Db, userId: string): Promise<Record<stri
   return {
     exportedAt: new Date().toISOString(),
     about:
-      'Données de ton compte CONQUEST (https://conquest.glsc.fr). Les données anti-triche (empreinte chiffrée de ' +
+      'Données de ton compte Conquest (https://conquest.glsc.fr). Les données anti-triche (empreinte chiffrée de ' +
       `l'adresse IP, rythme de jeu) sont conservées ${ANTICHEAT_RETENTION_DAYS} jours et ne sont pas incluses : elles ` +
       'servent uniquement à détecter la triche. Questions : pro@glsc.fr.',
     account: user ?? null,

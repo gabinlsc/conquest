@@ -3,17 +3,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MEMORY, replayTaps, type MemoryInput, type MemoryParams } from '@conquest/shared';
 import { sfx } from '@/lib/sound';
+import { Countdown, GameFrame } from './GameFrame';
 
 const PAD_COLORS = [
-  '#FFD84D',
-  '#7BE0AD',
-  '#FF9478',
-  '#8FD3FF',
-  '#C3A6FF',
-  '#FFC9A8',
-  '#FFB3C7',
-  '#B5E48C',
-  '#E9ECEF',
+  '#B8321F',
+  '#E9A934',
+  '#4C8B4F',
+  '#2E6FB0',
+  '#D4707F',
+  '#2B8790',
+  '#7D539F',
+  '#DD7130',
+  '#B9A37C',
 ];
 const COUNTDOWN_S = 3;
 /** Fraction de chaque pas où la pastille reste éteinte (sépare deux allumages consécutifs). */
@@ -118,46 +119,27 @@ export function MemoryGame({ params, onFinish, onAbort }: Props) {
   const progress = inputPhase ? replay.partialTaps : 0;
 
   return (
-    <div className="flex w-full max-w-md select-none flex-col items-center gap-3">
-      <div className="flex w-full items-center justify-between text-sm">
-        <span className="card-sm bg-banana px-3 py-0.5 font-display text-lg font-bold">
-          Manche {replay.completedRounds + 1}
-        </span>
-        <span className="card-sm bg-white px-3 py-0.5 font-display text-lg font-bold">
-          {Math.max(0, Math.ceil((params.durationMs - now) / 1000))} s
-        </span>
-        <button
-          onClick={onAbort}
-          className="text-sm font-bold underline decoration-coral decoration-4 underline-offset-4"
-        >
-          Abandonner
-        </button>
-      </div>
-      <div className="h-4 w-full overflow-hidden rounded-full border-3 border-ink bg-white">
-        <div
-          className="h-full bg-mint"
-          style={{ width: `${Math.max(0, 1 - now / params.durationMs) * 100}%` }}
-        />
-      </div>
-
-      <p className="card-sm bg-white px-4 py-1 font-display text-xl font-bold">
+    <GameFrame
+      left={`Manche ${replay.completedRounds + 1}`}
+      now={now}
+      durationMs={params.durationMs}
+      onAbort={onAbort}
+      square
+    >
+      <p className="say num">
         {!playing
           ? 'Prépare-toi…'
           : over
             ? replay.status === 'complete'
-              ? '🏆 Séquence complète !'
-              : '💥 Raté !'
+              ? 'Séquence complète !'
+              : 'Raté !'
             : showing || now < round.startedAt
-              ? '👀 Regarde…'
-              : `✋ À toi ! ${progress} / ${round.length}`}
+              ? 'Regarde bien'
+              : `À toi : ${progress} / ${round.length}`}
       </p>
 
-      <div className="relative grid aspect-square w-[min(88vw,26rem)] grid-cols-3 gap-3">
-        {!playing && (
-          <div className="absolute inset-0 z-10 grid place-items-center font-display text-8xl font-bold text-coral [-webkit-text-stroke:3px_#111]">
-            {countdown || 'GO'}
-          </div>
-        )}
+      <div className="pads">
+        {!playing && <Countdown value={countdown} />}
         {Array.from({ length: MEMORY.pads }, (_, i) => {
           const isLit = lit === i;
           const f = flashing?.pad === i ? flashing : null;
@@ -170,23 +152,17 @@ export function MemoryGame({ params, onFinish, onAbort }: Props) {
                 press(i);
               }}
               disabled={!inputPhase}
-              className={`rounded-2xl border-3 border-ink transition-transform duration-75 ${
-                isLit || f ? 'scale-95 shadow-none' : 'shadow-pop-sm'
-              } ${inputPhase ? 'cursor-pointer active:scale-95' : 'cursor-default'}`}
-              style={{
-                background: f ? (f.ok ? '#7BE0AD' : '#FF4D4D') : PAD_COLORS[i],
-                opacity: isLit || f || inputPhase ? 1 : 0.45,
-                filter: isLit ? 'brightness(1.12) saturate(1.3)' : undefined,
-                boxShadow: isLit ? '0 0 0 5px #fff, 0 0 0 8px #111' : undefined,
-                touchAction: 'none',
-              }}
+              className={
+                f ? (f.ok ? 'good' : 'bad') : isLit ? 'lit' : inputPhase ? undefined : 'dim'
+              }
+              style={{ background: PAD_COLORS[i] }}
             />
           );
         })}
       </div>
-      <p className="text-sm font-bold">
-        {replay.score} pts · la séquence s’allonge d’un pas à chaque manche réussie.
+      <p className="small num">
+        {replay.score} points. La séquence s’allonge d’un pas à chaque manche réussie.
       </p>
-    </div>
+    </GameFrame>
   );
 }

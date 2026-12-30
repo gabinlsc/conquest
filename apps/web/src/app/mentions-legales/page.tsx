@@ -23,7 +23,7 @@ export default function MentionsLegales() {
           Frontières et fond de carte : <a href="https://www.naturalearthdata.com">Natural Earth</a>
           , domaine public.
         </li>
-        <li>Polices Fredoka et Space Grotesk : SIL Open Font License, servies depuis ce site.</li>
+        <li>Police Onest : SIL Open Font License, servie depuis ce site.</li>
         <li>
           Drapeaux : graphismes <a href="https://github.com/jdecked/twemoji">Twemoji</a> (CC BY
           4.0), via la police Twemoji Country Flags (licence MIT), servie depuis ce site.

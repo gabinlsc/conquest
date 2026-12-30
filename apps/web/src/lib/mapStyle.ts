@@ -2,11 +2,17 @@ import type { DataDrivenPropertyValueSpecification, StyleSpecification } from 'm
 import { RARITIES, type Rarity } from '@conquest/shared';
 
 /** Couleur d'une ville sans propriétaire connu. */
-export const NEUTRAL_COLOR = '#d9d4c3';
+export const NEUTRAL_COLOR = '#cdbf9a';
+
+/** Encres de la carte de campagne : mer, papier des terres, trait des côtes, texte. */
+export const SEA = '#7fb0bd';
+export const PAPER = '#f3e8cc';
+export const COAST = '#5d4a33';
+export const INK = '#16213f';
 
 /**
  * Fond de carte 100 % local (frontières Natural Earth + polices statiques) : aucune dépendance à un service
- * de tuiles. Habillage « glsc » : mer bleu ciel, terres crème, contours noirs de dessin animé.
+ * de tuiles. Habillage : une carte de campagne en papier.
  */
 export const baseStyle: StyleSpecification = {
   version: 8,
@@ -15,16 +21,16 @@ export const baseStyle: StyleSpecification = {
     countries: { type: 'geojson', data: '/geo/countries.json' },
   },
   layers: [
-    { id: 'background', type: 'background', paint: { 'background-color': '#b9e1ff' } },
-    { id: 'land', type: 'fill', source: 'countries', paint: { 'fill-color': '#fffdf0' } },
+    { id: 'background', type: 'background', paint: { 'background-color': SEA } },
+    { id: 'land', type: 'fill', source: 'countries', paint: { 'fill-color': PAPER } },
     {
       id: 'borders',
       type: 'line',
       source: 'countries',
       paint: {
-        'line-color': '#111111',
-        'line-opacity': 0.85,
-        'line-width': ['interpolate', ['linear'], ['zoom'], 1, 0.6, 8, 1.8],
+        'line-color': COAST,
+        'line-opacity': 0.6,
+        'line-width': ['interpolate', ['linear'], ['zoom'], 1, 0.5, 8, 1.4],
       },
     },
   ],

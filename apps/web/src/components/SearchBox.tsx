@@ -1,9 +1,9 @@
 'use client';
 
-import { Search } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { City } from '@conquest/shared';
 import { searchCities } from '@/lib/api';
+import { SearchIcon } from './Icons';
 
 export function SearchBox({ onPick }: { onPick: (id: number) => void }) {
   const [q, setQ] = useState('');
@@ -28,25 +28,23 @@ export function SearchBox({ onPick }: { onPick: (id: number) => void }) {
   }, [q]);
 
   return (
-    <div className="w-64">
-      <label className="relative block">
-        <Search
-          className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2"
-          strokeWidth={3}
-        />
+    <div className="search">
+      <label>
+        <SearchIcon />
         <input
           value={q}
           onChange={(e) => setQ(e.target.value)}
           placeholder="Rechercher une ville…"
-          className="field pl-9 shadow-pop-sm"
+          aria-label="Rechercher une ville"
+          autoComplete="off"
+          className="field"
         />
       </label>
       {results.length > 0 && (
-        <ul className="card-sm mt-2 overflow-hidden text-sm">
+        <ul className="results">
           {results.map((c) => (
-            <li key={c.id} className="border-b-2 border-ink/10 last:border-0">
+            <li key={c.id}>
               <button
-                className="flex w-full items-center justify-between px-3 py-2 text-left font-medium hover:bg-banana"
                 onClick={() => {
                   onPick(c.id);
                   setQ('');
@@ -54,9 +52,7 @@ export function SearchBox({ onPick }: { onPick: (id: number) => void }) {
                 }}
               >
                 <span>{c.name}</span>
-                <span className="rounded-md bg-ink px-1.5 text-[11px] font-bold text-white">
-                  {c.countryCode}
-                </span>
+                <span className="small muted">{c.countryName}</span>
               </button>
             </li>
           ))}

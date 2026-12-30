@@ -1,6 +1,5 @@
 'use client';
 
-import { Trophy, UserRound } from 'lucide-react';
 import type { MeResponse } from '@conquest/shared';
 
 /** Classement de Conquest parmi les jeux de glsc.fr. */
@@ -10,35 +9,17 @@ export const GLSC_LEADERBOARD = 'https://games.glsc.fr/#classements-conquest';
  * Profil commun des jeux de glsc.fr (+4, Le Président, Petit Bac, Vortex…). Le profil se crée sur games.glsc.fr ;
  * une fois de retour ici, le serveur reconnaît le cookie du profil et connecte le joueur tout seul.
  */
-export function GlscProfileLink({
-  glsc,
-  className = '',
-}: {
-  glsc: NonNullable<MeResponse['glsc']>;
-  className?: string;
-}) {
+export function GlscProfileLink({ glsc }: { glsc: NonNullable<MeResponse['glsc']> }) {
   return (
-    <a
-      href={glsc.profileUrl}
-      target="_blank"
-      rel="noopener noreferrer"
-      className={`btn btn-white w-full ${className}`}
-    >
-      <UserRound className="h-4 w-4" strokeWidth={3} />
+    <a href={glsc.profileUrl} target="_blank" rel="noopener noreferrer" className="btn wide">
       {glsc.linked ? 'Mon profil glsc.fr' : 'Se connecter avec mon profil glsc.fr'}
     </a>
   );
 }
 
-export function GlscLeaderboardLink({ className = '' }: { className?: string }) {
+export function GlscLeaderboardLink() {
   return (
-    <a
-      href={GLSC_LEADERBOARD}
-      target="_blank"
-      rel="noopener noreferrer"
-      className={`btn w-full ${className}`}
-    >
-      <Trophy className="h-4 w-4" strokeWidth={3} />
+    <a href={GLSC_LEADERBOARD} target="_blank" rel="noopener noreferrer" className="btn wide">
       Classement des jeux glsc.fr
     </a>
   );

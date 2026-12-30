@@ -10,12 +10,14 @@ export function CountrySelect({
   value,
   onChange,
   disabled,
-  placeholder = '— Choisir un pays —',
+  placeholder = 'Choisis ton pays',
+  label = 'Ton pays',
 }: {
   value: string;
   onChange: (code: string) => void;
   disabled?: boolean;
   placeholder?: string;
+  label?: string;
 }) {
   const [countries, setCountries] = useState<Country[]>(cache ?? []);
 
@@ -34,8 +36,8 @@ export function CountrySelect({
       value={value}
       disabled={disabled}
       onChange={(e) => onChange(e.target.value)}
-      className="field cursor-pointer"
-      aria-label="Ton pays"
+      className="field"
+      aria-label={label}
     >
       <option value="">{placeholder}</option>
       {countries.map((c) => (

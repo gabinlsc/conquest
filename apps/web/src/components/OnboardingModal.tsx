@@ -5,8 +5,8 @@ import { OAUTH_PROVIDERS, type OAuthProvider } from '@conquest/shared';
 import { ApiError, createGuest, patchMe } from '@/lib/api';
 import { useAuth } from './AuthProvider';
 import { CountrySelect } from './CountrySelect';
-import { Blob, Spark, Star } from './Decor';
 import { GlscProfileLink } from './GlscProfile';
+import { General } from './Pieces';
 
 const PROVIDER_LABEL: Record<OAuthProvider, string> = { google: 'Google', discord: 'Discord' };
 
@@ -52,101 +52,77 @@ export function OnboardingModal({ mode, onClose }: Props) {
   const providers = OAUTH_PROVIDERS.filter((p) => me?.providers.includes(p));
 
   return (
-    <div className="absolute inset-0 z-20 grid place-items-center overflow-hidden bg-ink/40 p-4 backdrop-blur-[2px]">
-      <div className="relative w-full max-w-sm">
-        <Star className="absolute -right-6 -top-8 h-16 w-16 rotate-12" />
-        <Spark className="absolute -left-7 top-24 h-12 w-12" />
-        <Blob className="absolute -bottom-7 -right-5 h-14 w-14" fill="#7BE0AD" />
-        <div className="card relative bg-cream p-6">
-          <span className="pill bg-sky">Salut, joueur !</span>
-          <h2 className="mt-2 text-3xl uppercase leading-none">
-            {mode === 'guest' ? (
-              <>
-                Rejoins la <span className="hl">conquête</span>
-              </>
-            ) : (
-              <>
-                Choisis ta <span className="hl">nation</span>
-              </>
-            )}
-          </h2>
-          <p className="mt-2 text-sm font-medium text-ink/70">
-            Tu combats d’abord pour ta nation (ton pays). Plus tard, tu pourras rejoindre ou fonder
-            un clan : une équipe de joueurs du monde entier, avec sa propre couleur sur la carte.
+    <div className="veil">
+      <div className="veil-in">
+        <div className="order" role="dialog" aria-modal="true" aria-labelledby="order-title">
+          <General className="order-cat" />
+          <h2 id="order-title">{mode === 'guest' ? 'Rejoins la conquête' : 'Choisis ta nation'}</h2>
+          <p>
+            Chaque ville que tu prends passe à la couleur de ton pays. Plus tard, tu pourras
+            rejoindre un clan ou fonder le tien.
           </p>
 
-          <div className="mt-4 space-y-3">
+          <div className="fields">
             {mode === 'guest' && (
               <input
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 maxLength={24}
                 placeholder="Pseudo (facultatif)"
+                aria-label="Pseudo (facultatif)"
+                autoComplete="off"
                 className="field"
               />
             )}
             <CountrySelect value={country} onChange={setCountry} disabled={busy} />
-            {error && <p className="card-sm bg-coral px-3 py-2 text-sm font-bold">{error}</p>}
+            {error && (
+              <p className="error" role="alert">
+                {error}
+              </p>
+            )}
             <button
               disabled={!country || busy}
               onClick={() => void submit()}
-              className="btn btn-banana w-full text-lg"
+              className="btn btn-main wide"
             >
               {mode === 'guest' ? 'Jouer en invité' : 'Valider'}
             </button>
           </div>
 
-          {mode === 'guest' && me?.glsc && (
-            <div className="mt-4 border-t-3 border-dashed border-ink pt-4">
-              <p className="mb-2 text-center text-xs font-bold uppercase tracking-wide">
-                Tu as un profil glsc.fr ?
-              </p>
-              <GlscProfileLink glsc={me.glsc} />
-              <p className="mt-2 text-center text-xs font-medium text-ink/70">
-                Le même que sur +4, Le Président ou Petit Bac : connecte-toi, reviens ici, et tes
-                villes prises comptent dans le classement de games.glsc.fr.
-              </p>
+          {mode === 'guest' && (me?.glsc || providers.length > 0) && (
+            <div className="part stack">
+              {me?.glsc && (
+                <>
+                  <GlscProfileLink glsc={me.glsc} />
+                  <p className="small">
+                    Le même profil que sur les autres jeux de glsc.fr : tes villes prises comptent
+                    au classement.
+                  </p>
+                </>
+              )}
+              {providers.length > 0 && (
+                <div className="row">
+                  {providers.map((p) => (
+                    // Navigation pleine page (pas fetch) : le flux OAuth redirige vers le fournisseur.
+                    <a key={p} href={`/api/auth/oauth/${p}/start`} className="btn">
+                      Continuer avec {PROVIDER_LABEL[p]}
+                    </a>
+                  ))}
+                </div>
+              )}
             </div>
           )}
 
-          {mode === 'guest' && providers.length > 0 && (
-            <div className="mt-4 border-t-3 border-dashed border-ink pt-4">
-              <p className="mb-2 text-center text-xs font-bold uppercase tracking-wide">
-                ou connecte-toi
-              </p>
-              <div className="flex gap-2">
-                {providers.map((p) => (
-                  // Navigation pleine page (pas fetch) : le flux OAuth redirige vers le fournisseur.
-                  <a key={p} href={`/api/auth/oauth/${p}/start`} className="btn btn-white flex-1">
-                    {PROVIDER_LABEL[p]}
-                  </a>
-                ))}
-              </div>
-            </div>
-          )}
-
-          <p className="mt-4 text-center text-xs font-medium text-ink/60">
-            <a href="/regles" className="underline">
-              Comment jouer
-            </a>{' '}
-            · Aucune pub, aucun traceur.{' '}
-            <a href="/confidentialite" className="underline">
-              Confidentialité
-            </a>{' '}
-            ·{' '}
-            <a href="/mentions-legales" className="underline">
-              Mentions légales
-            </a>
-          </p>
-
-          {onClose && (
-            <button
-              onClick={onClose}
-              className="mt-4 w-full text-center text-sm font-bold underline decoration-coral decoration-4 underline-offset-4"
-            >
-              Explorer la carte sans jouer
-            </button>
-          )}
+          <div className="links">
+            {onClose && (
+              <button onClick={onClose} className="link-btn small">
+                Explorer la carte sans jouer
+              </button>
+            )}
+            <a href="/regles">Comment jouer</a>
+            <a href="/confidentialite">Confidentialité</a>
+            <a href="/mentions-legales">Mentions légales</a>
+          </div>
         </div>
       </div>
     </div>

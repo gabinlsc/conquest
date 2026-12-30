@@ -4,7 +4,6 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import * as maplibregl from 'maplibre-gl';
 import type { Feature, FeatureCollection, Point } from 'geojson';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Crosshair, Trophy } from 'lucide-react';
 import {
   tilesForBounds,
   type City,
@@ -28,7 +27,7 @@ import { TargetsPanel, type Target } from './TargetsPanel';
 import { useProgress } from '@/lib/progress';
 import { openPanel, togglePanel, usePanel } from '@/lib/panels';
 import { createRealtime, type ConnectionStatus, type RealtimeSocket } from '@/lib/realtime';
-import { NEUTRAL_COLOR, baseStyle, radiusExpression } from '@/lib/mapStyle';
+import { COAST, INK, NEUTRAL_COLOR, PAPER, SEA, baseStyle, radiusExpression } from '@/lib/mapStyle';
 import { CityPanel } from './CityPanel';
 import { LeaderboardPanel, countdown } from './LeaderboardPanel';
 import { LiveFeed } from './LiveFeed';
@@ -41,6 +40,8 @@ import { ProgressHud } from './ProgressHud';
 import { AttackOverlay } from './AttackOverlay';
 import { useAuth } from './AuthProvider';
 import { OnboardingModal } from './OnboardingModal';
+import { HomeLink } from './HomeLink';
+import { General } from './Pieces';
 
 // Worker servi depuis /public (copié par scripts/copy-maplibre-worker.mjs).
 maplibregl.setWorkerUrl('/maplibre/maplibre-gl-worker.mjs');
@@ -174,7 +175,7 @@ export default function WorldMap() {
       maxZoom: 14,
       attributionControl: {
         customAttribution:
-          'Villes © <a href="https://www.geonames.org">GeoNames</a> (CC BY 4.0) · Frontières © Natural Earth',
+          'Villes © <a href="https://www.geonames.org">GeoNames</a> (CC BY 4.0), frontières © Natural Earth',
       },
     });
     mapRef.current = map;
@@ -293,7 +294,7 @@ export default function WorldMap() {
             source: 'fronts',
             layout: { 'line-cap': 'round' },
             paint: {
-              'line-color': '#111111',
+              'line-color': INK,
               'line-opacity': 0.55,
               'line-width': ['interpolate', ['linear'], ['zoom'], 1, 0.4, 5, 1, 9, 1.8],
             },
@@ -309,7 +310,7 @@ export default function WorldMap() {
             filter: ['==', ['get', 'mine'], true],
             layout: { 'line-cap': 'round' },
             paint: {
-              'line-color': '#ff5a36',
+              'line-color': '#b8321f',
               'line-width': ['interpolate', ['linear'], ['zoom'], 1, 1.5, 5, 3, 9, 4.5],
               'line-opacity': 0.9,
             },
@@ -325,7 +326,7 @@ export default function WorldMap() {
               id: 'sea-mask',
               type: 'fill',
               source: 'sea-mask',
-              paint: { 'fill-color': '#b9e1ff' },
+              paint: { 'fill-color': SEA },
             },
             'city-points',
           );
@@ -335,9 +336,8 @@ export default function WorldMap() {
               type: 'line',
               source: 'countries',
               paint: {
-                'line-color': '#111111',
-                'line-opacity': 0.85,
-                'line-width': ['interpolate', ['linear'], ['zoom'], 1, 0.6, 8, 1.8],
+                'line-color': COAST,
+                'line-width': ['interpolate', ['linear'], ['zoom'], 1, 0.6, 8, 1.6],
               },
             },
             'city-points',
@@ -416,7 +416,7 @@ export default function WorldMap() {
       applyEntry(d.id, d.owner, d.ver);
       if (previous && d.ver > previous.ver) {
         const changedHands = previous.owner !== d.owner;
-        const color = (changedHands && d.faction?.color) || '#111111';
+        const color = (changedHands && d.faction?.color) || INK;
         spawnWave(d.lon, d.lat, color, changedHands);
         if (changedHands && map.getBounds().contains([d.lon, d.lat])) {
           // Ma faction vient de prendre une ville visible : petite fanfare ; sinon un bruit de vague discret.
@@ -487,17 +487,23 @@ export default function WorldMap() {
             id: 'city-points',
             type: 'circle',
             source: SRC,
+            layout: { 'circle-sort-key': ['get', 'pop'] }, // les grandes villes par-dessus
             paint: {
               'circle-opacity': POINT_OPACITY,
               'circle-stroke-opacity': POINT_OPACITY,
               // Couleur data-driven : lue dans le feature-state (poussé depuis /world/state, puis par les deltas temps réel).
               'circle-color': ['coalesce', ['feature-state', 'color'], NEUTRAL_COLOR],
               'circle-radius': radiusExpression(),
-              'circle-stroke-color': '#111111',
+              'circle-stroke-color': [
+                'case',
+                ['boolean', ['feature-state', 'selected'], false],
+                INK,
+                PAPER,
+              ],
               'circle-stroke-width': [
                 'case',
                 ['boolean', ['feature-state', 'selected'], false],
-                3.5,
+                4,
                 1.4,
               ],
             },
@@ -518,8 +524,8 @@ export default function WorldMap() {
               'text-optional': true,
             },
             paint: {
-              'text-color': '#111111',
-              'text-halo-color': '#fffdf0',
+              'text-color': INK,
+              'text-halo-color': PAPER,
               'text-halo-width': 1.6,
             },
           });
@@ -596,7 +602,7 @@ export default function WorldMap() {
       popup
         .setLngLat(f.geometry.coordinates as [number, number])
         .setText(
-          `${String(f.properties['label'])} · ${Number(f.properties['pop']).toLocaleString('fr-FR')} hab.`,
+          `${String(f.properties['label'])}, ${Number(f.properties['pop']).toLocaleString('fr-FR')} habitants`,
         )
         .addTo(map);
     });
@@ -706,7 +712,7 @@ export default function WorldMap() {
     ? { label: 'Attaquer', enabled: false, onClick: () => undefined, kind: 'other' }
     : !me?.user
       ? {
-          label: 'Joue pour attaquer',
+          label: 'Jouer pour attaquer',
           enabled: true,
           onClick: () => setForceOnboarding(true),
           kind: 'other',
@@ -733,61 +739,81 @@ export default function WorldMap() {
             };
 
   return (
-    <div className="relative h-full w-full">
-      <div className="absolute inset-0">
-        <div ref={container} className="h-full w-full" />
-      </div>
-
-      <header className="pointer-events-none absolute left-4 top-4 z-10 flex flex-col items-start gap-3">
-        <div className="card pointer-events-auto -rotate-1 bg-banana px-4 py-2">
-          <h1 className="text-3xl uppercase leading-none tracking-wide">
-            Con<span className="hl">quest</span>
-          </h1>
-          {counts && (
-            <p className="mt-0.5 text-xs font-bold">
-              {counts.cities.toLocaleString('fr-FR')} villes à conquérir
-            </p>
+    <div className="table">
+      <header className="rail">
+        <HomeLink />
+        {status === 'ready' && <SearchBox onPick={(id) => void select(id, true)} />}
+        <div className="tools">
+          {me?.faction && (
+            <button
+              onClick={() => togglePanel('targets')}
+              className="tool"
+              aria-label="Cibles du front"
+              aria-expanded={showTargets}
+            >
+              Cibles
+            </button>
           )}
-        </div>
-        {season && (
-          <button
-            onClick={() => togglePanel('board')}
-            className="pill pointer-events-auto cursor-pointer bg-lilac hover:-translate-y-px"
-            title="Voir les classements"
-          >
-            {season.name} · {countdown(season.endsAt, now)}
+          <button onClick={() => togglePanel('board')} className="tool" aria-expanded={showBoard}>
+            Classements
           </button>
-        )}
-        {status === 'ready' && (
-          <div className="pointer-events-auto">
-            <SearchBox onPick={(id) => void select(id, true)} />
-          </div>
-        )}
+          {me?.user && me.faction && <ProgressHud />}
+          <AccountMenu onPlay={() => setForceOnboarding(true)} />
+        </div>
       </header>
 
-      <div className="absolute right-4 top-4 z-20 flex items-start gap-2">
+      <div className="board">
+        <div className="map">
+          <div ref={container} />
+        </div>
+
+        <div className="cartouche">
+          <h1>Conquest</h1>
+          {counts && <p>{counts.cities.toLocaleString('fr-FR')} villes à prendre</p>}
+          {season && (
+            <button onClick={() => togglePanel('board')} className="small">
+              {season.name}, encore {countdown(season.endsAt, now)}
+            </button>
+          )}
+        </div>
         <SoundToggle />
-        {me?.faction && (
-          <button
-            onClick={() => togglePanel('targets')}
-            className="btn btn-coral"
-            aria-label="Cibles du front"
-            aria-expanded={showTargets}
-          >
-            <Crosshair className="h-4 w-4" strokeWidth={3} />
-            <span className="hidden sm:inline">Cibles</span>
-          </button>
+        <General className="map-cat" />
+        <LiveFeed
+          events={events}
+          online={online}
+          status={conn}
+          now={now}
+          onPick={(e: GameEvent) => void select(e.cityId, true)}
+        />
+
+        {status === 'loading' && (
+          <div className="notice" role="status">
+            <h2>On déplie la carte…</h2>
+          </div>
         )}
-        <button
-          onClick={() => togglePanel('board')}
-          className="btn btn-lilac"
-          aria-label="Classements"
-        >
-          <Trophy className="h-4 w-4" strokeWidth={3} />
-          <span className="hidden sm:inline">Classements</span>
-        </button>
-        {me?.user && me.faction && <ProgressHud />}
-        <AccountMenu onPlay={() => setForceOnboarding(true)} />
+        {status === 'error' && (
+          <div className="notice" role="alert">
+            <h2>La carte est restée pliée</h2>
+            <p>Impossible de charger les villes ({error}).</p>
+            <button className="btn btn-main" onClick={() => setAttempt((a) => a + 1)}>
+              Réessayer
+            </button>
+          </div>
+        )}
+
+        <Toasts
+          alerts={alerts}
+          onDismiss={(id) => setAlerts((prev) => prev.filter((a) => a.id !== id))}
+          onView={(a) => {
+            setAlerts((prev) => prev.filter((x) => x.id !== a.id));
+            void select(a.cityId, true);
+          }}
+        />
+        {seasonBanner && (
+          <div className="toasts" role="status">
+            <p className="toast toast-season">{seasonBanner}</p>
+          </div>
+        )}
       </div>
 
       {showBoard && <LeaderboardPanel now={now} onClose={() => openPanel(null)} />}
@@ -800,11 +826,15 @@ export default function WorldMap() {
           onClose={() => openPanel(null)}
         />
       )}
-
-      {seasonBanner && (
-        <div className="card absolute left-1/2 top-24 z-30 -translate-x-1/2 -rotate-1 bg-mint px-5 py-3 text-center font-display text-lg font-bold">
-          🎉 {seasonBanner}
-        </div>
+      {selected && (
+        <CityPanel
+          city={selected}
+          owner={owner}
+          onClose={clearSelection}
+          action={attackAction}
+          supply={supply}
+          {...(progress ? { energy: progress.energy } : {})}
+        />
       )}
 
       {authStatus === 'ready' && me && !me.user && (forceOnboarding || !onboardingDismissed) && (
@@ -819,49 +849,6 @@ export default function WorldMap() {
       {authStatus === 'ready' && me?.user && !me.user.countryCode && (
         <OnboardingModal mode="country" />
       )}
-
-      {status === 'loading' && (
-        <div className="pointer-events-none absolute inset-0 grid place-items-center">
-          <p className="card bg-white px-5 py-3 font-display text-xl font-bold">
-            Chargement du monde…
-          </p>
-        </div>
-      )}
-      {status === 'error' && (
-        <div className="card absolute inset-x-0 top-1/3 z-20 mx-auto w-80 bg-coral p-4 text-center">
-          <p className="font-display text-xl font-bold">Impossible de charger les villes.</p>
-          <p className="my-2 text-xs font-medium">{error}</p>
-          <button className="btn btn-banana" onClick={() => setAttempt((a) => a + 1)}>
-            Réessayer
-          </button>
-        </div>
-      )}
-
-      {selected && (
-        <CityPanel
-          city={selected}
-          owner={owner}
-          onClose={clearSelection}
-          action={attackAction}
-          supply={supply}
-          {...(progress ? { energy: progress.energy } : {})}
-        />
-      )}
-      <LiveFeed
-        events={events}
-        online={online}
-        status={conn}
-        now={now}
-        onPick={(e: GameEvent) => void select(e.cityId, true)}
-      />
-      <Toasts
-        alerts={alerts}
-        onDismiss={(id) => setAlerts((prev) => prev.filter((a) => a.id !== id))}
-        onView={(a) => {
-          setAlerts((prev) => prev.filter((x) => x.id !== a.id));
-          void select(a.cityId, true);
-        }}
-      />
       {attacking && <AttackOverlay city={attacking} onClose={() => setAttacking(null)} />}
     </div>
   );

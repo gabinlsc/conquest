@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { PointerEvent } from 'react';
 import { sfx } from '@/lib/sound';
+import { Countdown, GameFrame } from './GameFrame';
 import { replayClicks, type ReflexInput, type ReflexParams } from '@conquest/shared';
 
 type Click = ReflexInput['clicks'][number];
@@ -128,63 +129,28 @@ export function ReflexGame({ params, onFinish, onAbort }: Props) {
   );
 
   return (
-    <div className="flex w-full flex-col items-center gap-3 select-none">
-      <div className="flex w-[min(90vw,70vh)] items-center justify-between text-sm">
-        <span className="card-sm bg-banana px-3 py-0.5 font-display text-2xl font-bold">
-          {liveScore}
-        </span>
-        <span className="card-sm bg-white px-3 py-0.5 font-display text-lg font-bold">
-          {Math.max(0, Math.ceil((params.durationMs - now) / 1000))} s
-        </span>
-        <button
-          onClick={onAbort}
-          className="text-sm font-bold underline decoration-coral decoration-4 underline-offset-4"
-        >
-          Abandonner
-        </button>
-      </div>
-      <div className="h-4 w-[min(90vw,70vh)] overflow-hidden rounded-full border-3 border-ink bg-white">
-        <div
-          className="h-full bg-mint"
-          style={{ width: `${Math.max(0, 1 - now / params.durationMs) * 100}%` }}
-        />
-      </div>
-
-      <div
-        ref={field}
-        onPointerDown={onPointerDown}
-        className="relative cursor-crosshair overflow-hidden rounded-xl border-3 border-ink bg-cream shadow-pop-lg"
-        style={{
-          width: 'min(90vw, 70vh)',
-          aspectRatio: '1',
-          touchAction: 'none',
-          backgroundImage: 'radial-gradient(rgba(17,17,17,0.12) 1.2px, transparent 1.2px)',
-          backgroundSize: '22px 22px',
-        }}
-      >
-        {!playing && (
-          <div className="absolute inset-0 grid place-items-center font-display text-8xl font-bold text-coral [-webkit-text-stroke:3px_#111]">
-            {countdown || 'GO'}
-          </div>
-        )}
+    <GameFrame
+      left={`${liveScore} points`}
+      now={now}
+      durationMs={params.durationMs}
+      onAbort={onAbort}
+      square
+    >
+      <div ref={field} onPointerDown={onPointerDown} className="square">
+        {!playing && <Countdown value={countdown} />}
         {visible.map((t) => {
           const life = (now - t.appearAt) / t.lifetime; // 0 -> 1 : sert d'indice visuel du temps restant
           return (
             <div
               key={t.id}
-              className="pointer-events-none absolute rounded-full border-3 border-ink bg-coral/30"
+              className="target"
               style={{
                 left: `${t.x * 100}%`,
                 top: `${t.y * 100}%`,
                 width: `${t.radius * 200}%`,
-                aspectRatio: '1',
-                transform: 'translate(-50%, -50%)',
               }}
             >
-              <div
-                className="absolute inset-0 m-auto rounded-full border-2 border-ink bg-coral"
-                style={{ width: `${(1 - life) * 80}%`, height: `${(1 - life) * 80}%` }}
-              />
+              <i style={{ width: `${(1 - life) * 80}%`, height: `${(1 - life) * 80}%` }} />
             </div>
           );
         })}
@@ -193,18 +159,12 @@ export function ReflexGame({ params, onFinish, onAbort }: Props) {
           .map((m) => (
             <div
               key={m.id}
-              className={`pointer-events-none absolute h-5 w-5 rounded-full border-2 ${
-                m.hit ? 'border-ink bg-mint' : 'border-ink/50 bg-white/60'
-              }`}
-              style={{
-                left: `${m.x * 100}%`,
-                top: `${m.y * 100}%`,
-                transform: 'translate(-50%, -50%)',
-              }}
+              className={m.hit ? 'shot shot-hit' : 'shot'}
+              style={{ left: `${m.x * 100}%`, top: `${m.y * 100}%` }}
             />
           ))}
       </div>
-      <p className="text-sm font-bold">Touche les cibles avant qu’elles disparaissent !</p>
-    </div>
+      <p className="small">Touche les cibles avant qu’elles disparaissent.</p>
+    </GameFrame>
   );
 }

@@ -4,7 +4,7 @@ Jeu de conquête de territoire massivement multijoueur : une carte du monde part
 
 ## Stack
 
-Next.js (App Router) · MapLibre GL · Tailwind · Fastify · Socket.IO · PostgreSQL/PostGIS · Redis · Caddy · Docker Compose.
+Next.js (App Router) · MapLibre GL · Fastify · Socket.IO · PostgreSQL/PostGIS · Redis · Caddy · Docker Compose.
 
 ## Structure
 

@@ -44,7 +44,7 @@ export async function playReflex(page: Page): Promise<void> {
   const deadline = Date.now() + 60_000;
   while (Date.now() < deadline && !(await replay.isVisible())) {
     // Lecture instantanée de toutes les cibles (pas de localisateur indexé : une cible disparue le ferait attendre).
-    const targets = await page.$$eval('[class*="bg-coral/30"]', (els) =>
+    const targets = await page.$$eval('.target', (els) =>
       els.map((e) => {
         const r = e.getBoundingClientRect();
         return { key: e.getAttribute('style') ?? '', x: r.x + r.width / 2, y: r.y + r.height / 2 };

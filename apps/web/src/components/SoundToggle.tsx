@@ -1,8 +1,8 @@
 'use client';
 
-import { Volume2, VolumeX } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { isMuted, onMuteChange, setMuted, sfx, unlockAudio } from '@/lib/sound';
+import { SoundIcon } from './Icons';
 
 export function SoundToggle() {
   const [muted, setLocal] = useState(false);
@@ -12,7 +12,7 @@ export function SoundToggle() {
   }, []);
   return (
     <button
-      className="btn !px-3"
+      className="icon-btn sound"
       aria-label={muted ? 'Activer le son' : 'Couper le son'}
       title={muted ? 'Activer le son' : 'Couper le son'}
       onClick={() => {
@@ -24,11 +24,7 @@ export function SoundToggle() {
         }
       }}
     >
-      {muted ? (
-        <VolumeX className="h-4 w-4" strokeWidth={3} />
-      ) : (
-        <Volume2 className="h-4 w-4" strokeWidth={3} />
-      )}
+      <SoundIcon muted={muted} />
     </button>
   );
 }

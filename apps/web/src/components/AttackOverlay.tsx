@@ -17,12 +17,13 @@ import { CHOICE_GAME_IDS, CHOICE_RULES, QUIZ } from '@conquest/shared';
 import { ApiError, startAttack, submitAttack } from '@/lib/api';
 import { refreshProgress } from '@/lib/progress';
 import { sfx } from '@/lib/sound';
-import { Confetti } from './Confetti';
-import { Spark, Star } from './Decor';
+import { useAuth } from './AuthProvider';
 import { ChoiceGame } from './ChoiceGame';
 import { MemoryGame } from './MemoryGame';
 import { QuizGame } from './QuizGame';
 import { ReflexGame } from './ReflexGame';
+import { General, Hoist, Seal } from './Pieces';
+import { TRIALS } from './Trials';
 
 type Choice = MiniGameId | 'random';
 
@@ -34,65 +35,6 @@ type Phase =
   | { kind: 'result'; result: AttackResult }
   | { kind: 'error'; message: string };
 
-const RATING_COLOR: Record<AttackResult['rating'], string> = {
-  S: 'bg-banana',
-  A: 'bg-mint',
-  B: 'bg-sky',
-  C: 'bg-peach',
-  D: 'bg-white',
-};
-
-const GAME_INFO: Record<MiniGameId, { emoji: string; title: string; text: string; color: string }> =
-  {
-    reflex: {
-      emoji: '⚡',
-      title: 'Réflexes',
-      text: 'Touche les cibles avant qu’elles disparaissent.',
-      color: 'bg-coral',
-    },
-    quiz: {
-      emoji: '🌍',
-      title: 'Quiz géo',
-      text: '10 questions éclair : pays, villes, capitales.',
-      color: 'bg-sky',
-    },
-    memory: {
-      emoji: '🧠',
-      title: 'Mémoire',
-      text: 'Reproduis la séquence, elle s’allonge à chaque manche.',
-      color: 'bg-mint',
-    },
-    flags: {
-      emoji: '🚩',
-      title: 'Drapeaux',
-      text: 'Reconnais un maximum de drapeaux du monde.',
-      color: 'bg-peach',
-    },
-    math: {
-      emoji: '🧮',
-      title: 'Calcul',
-      text: 'Additions, soustractions, multiplications : de tête !',
-      color: 'bg-banana',
-    },
-    colors: {
-      emoji: '🎨',
-      title: 'Couleurs',
-      text: 'Donne la couleur de l’encre, pas le mot écrit. Piège !',
-      color: 'bg-lilac',
-    },
-    compass: {
-      emoji: '🧭',
-      title: 'Boussole',
-      text: 'Quelle ville est la plus au nord, au sud, à l’est… ?',
-      color: 'bg-sky',
-    },
-    count: {
-      emoji: '🔴',
-      title: 'Comptage',
-      text: 'Compte les ronds d’une couleur, d’un coup d’œil.',
-      color: 'bg-mint',
-    },
-  };
 const GAME_ORDER: MiniGameId[] = [
   'reflex',
   'quiz',
@@ -106,11 +48,19 @@ const GAME_ORDER: MiniGameId[] = [
 const isChoice = (id: MiniGameId): id is ChoiceGameId =>
   (CHOICE_GAME_IDS as readonly string[]).includes(id);
 
-function EffectLine({ result, cityName }: { result: AttackResult; cityName: string }) {
+function EffectLine({
+  result,
+  cityName,
+  color,
+}: {
+  result: AttackResult;
+  cityName: string;
+  color: string;
+}) {
   const fx = result.effect;
   if (!fx) {
     return (
-      <p className="card-sm mt-4 bg-banana px-3 py-2 text-sm font-bold">
+      <p className="outcome">
         Score enregistré : l’effet sur la carte sera appliqué dès que le monde sera de nouveau
         disponible.
       </p>
@@ -118,25 +68,28 @@ function EffectLine({ result, cityName }: { result: AttackResult; cityName: stri
   }
   if (fx.captured) {
     return (
-      <p className="card-sm mt-4 bg-mint px-3 py-2 font-display text-lg font-bold">
-        🏴 {cityName} capturée ! <span className="text-sm">(+{fx.gain} d’influence)</span>
-      </p>
+      <div className="taken">
+        <b>{cityName} est à toi !</b>
+        <p>+{fx.gain} d’influence</p>
+        <Hoist color={color} />
+      </div>
     );
   }
   if (fx.defended) {
     return (
-      <p className="card-sm mt-4 bg-sky px-3 py-2 text-sm font-bold">
-        🛡 Défense renforcée : +{fx.gain} (occupant : {fx.ownerInfluence})
+      <p className="outcome outcome-held">
+        <b>Défense renforcée : +{fx.gain}</b>
+        <br />
+        Ta faction tient la ville avec {fx.ownerInfluence} d’influence.
       </p>
     );
   }
   return (
-    <p className="card-sm mt-4 bg-white px-3 py-2 text-sm font-bold">
-      +{fx.gain} d’influence
-      {fx.shielded ? ' — ville sous bouclier, capture impossible pour le moment' : ''}
-      <span className="block text-xs font-medium text-ink/60">
-        Occupant à dépasser : {fx.ownerInfluence}
-      </span>
+    <p className="outcome">
+      <b>+{fx.gain} d’influence</b>
+      <br />
+      L’occupant en a {fx.ownerInfluence} : dépasse-le pour prendre la ville.
+      {fx.shielded ? ' Elle vient de tomber, elle est protégée pour l’instant.' : ''}
     </p>
   );
 }
@@ -146,14 +99,16 @@ function RewardLine({ result, supply }: { result: AttackResult; supply: Supply |
   const penalty = supply && supply.factor < 1;
   if (!result.xp && !penalty) return null;
   return (
-    <p className="mt-2 flex flex-wrap justify-center gap-2 text-xs font-bold">
-      {!!result.xp && <span className="pill bg-banana">+{result.xp} XP</span>}
-      {penalty && (
-        <span className="pill bg-coral" title="Ville loin des villes de ta faction">
-          🚚 Loin du front : influence {supply.factor === 0.5 ? '÷ 2' : '÷ 4'}
-        </span>
+    <div>
+      {!!result.xp && (
+        <p>
+          <b>+{result.xp} XP</b>
+        </p>
       )}
-    </p>
+      {penalty && (
+        <p>Trop loin de tes villes : influence {supply.factor === 0.5 ? '÷ 2' : '÷ 4'}.</p>
+      )}
+    </div>
   );
 }
 
@@ -166,38 +121,40 @@ function GameStats({ result }: { result: AttackResult }) {
       : QUIZ.questions;
     const answered = total - (s['unanswered'] ?? 0);
     const mask = s['mask'] ?? 0;
+    const seconds = ((s['avgAnswerMs'] ?? 0) / 1000).toFixed(1).replace('.', ',');
     return (
       <>
-        <p className="mt-2 text-sm font-medium text-ink/70">
-          {s['correct']} bonnes réponses sur {total} · réponse moyenne{' '}
-          {((s['avgAnswerMs'] ?? 0) / 1000).toFixed(1)} s
-        </p>
-        {/* Revue : une pastille par question (vert = juste, rouge = fausse, gris = sans réponse). */}
-        <div className="mt-2 flex justify-center gap-1" aria-label="Revue des réponses">
+        {/* Une barre par question : haute et verte = juste, basse et rouge = fausse, trait gris = sans réponse. */}
+        <div
+          className="review"
+          role="img"
+          aria-label={`${s['correct']} justes, ${answered - (s['correct'] ?? 0)} fausses, ${total - answered} sans réponse`}
+        >
           {Array.from({ length: total }, (_, i) => (
-            <span
+            <i
               key={i}
-              className={`h-4 w-4 rounded-full border-2 border-ink ${
-                i >= answered ? 'bg-white' : mask & (1 << i) ? 'bg-mint' : 'bg-coral'
-              }`}
+              className={i >= answered ? undefined : mask & (1 << i) ? 'right' : 'wrong'}
             />
           ))}
         </div>
+        <p>
+          {s['correct']} bonnes réponses sur {total}, {seconds} s en moyenne.
+        </p>
       </>
     );
   }
   if (result.minigame === 'memory') {
+    const many = (s['rounds'] ?? 0) > 1 ? 's' : '';
     return (
-      <p className="mt-2 text-sm font-medium text-ink/70">
-        {s['rounds']} manche{(s['rounds'] ?? 0) > 1 ? 's' : ''} réussie
-        {(s['rounds'] ?? 0) > 1 ? 's' : ''} · séquence max {s['longest']} pastilles
-        {s['failed'] ? ' · une erreur a mis fin à la partie' : ''}
+      <p>
+        {s['rounds']} manche{many} réussie{many}, jusqu’à {s['longest']} pastilles à la suite.
+        {s['failed'] ? ' Une erreur a mis fin à la partie.' : ''}
       </p>
     );
   }
   return (
-    <p className="mt-2 text-sm font-medium text-ink/70">
-      {s['hits']} cibles touchées · {s['misses']} ratés · réaction moyenne {s['avgReactionMs']} ms
+    <p>
+      {s['hits']} cibles touchées, {s['misses']} ratés. Réaction moyenne : {s['avgReactionMs']} ms.
     </p>
   );
 }
@@ -221,6 +178,7 @@ async function submitWithRetry(attackId: string, input: unknown): Promise<Attack
 }
 
 export function AttackOverlay({ city, onClose }: { city: City; onClose: () => void }) {
+  const { me } = useAuth();
   const [phase, setPhase] = useState<Phase>({ kind: 'choose' });
   const attackIdRef = useRef<string | null>(null);
   // Ravitaillement de la partie en cours (figé au lancement), rappelé sur l'écran de résultat.
@@ -285,61 +243,52 @@ export function AttackOverlay({ city, onClose }: { city: City; onClose: () => vo
 
   const choose = (choice: Choice) => setLaunch((l) => ({ n: (l?.n ?? 0) + 1, choice }));
 
+  const defending = !!me?.faction && city.ownerFactionId === me.faction.id;
   return (
-    <div
-      className="absolute inset-0 z-30 grid place-items-center overflow-y-auto bg-cream p-4"
-      style={{
-        backgroundImage: 'radial-gradient(rgba(17,17,17,0.09) 1.2px, transparent 1.2px)',
-        backgroundSize: '22px 22px',
-      }}
-    >
-      <div className="flex w-full max-w-xl flex-col items-center gap-4">
-        <h2 className="text-3xl uppercase">
-          Attaque sur <span className="hl">{city.name}</span>
-        </h2>
+    <div className="trial" role="dialog" aria-modal="true" aria-label={`Épreuve : ${city.name}`}>
+      {phase.kind !== 'playing' && <General className="trial-cat" />}
+      <div className="trial-in">
+        {phase.kind !== 'playing' && (
+          <h2>
+            {phase.kind !== 'result' && (defending ? 'Défendre ' : 'Attaquer ')}
+            {city.name}
+          </h2>
+        )}
 
         {phase.kind === 'choose' && (
-          <div className="w-full space-y-3">
-            <p className="text-center text-sm font-bold">
-              Choisis ton épreuve : le score se transforme en influence.
+          <>
+            <p className="trial-lead">
+              Choisis une épreuve de 30 secondes. Ton score devient de l’influence.
             </p>
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              {GAME_ORDER.map((g, i) => (
-                <button
-                  key={g}
-                  onClick={() => choose(g)}
-                  className={`card flex flex-col items-center gap-1 p-3 text-center transition hover:-translate-y-1 ${GAME_INFO[g].color} ${
-                    i % 2 === 0 ? '-rotate-1' : 'rotate-1'
-                  }`}
-                >
-                  <span className="text-3xl">{GAME_INFO[g].emoji}</span>
-                  <span className="font-display text-lg font-bold">{GAME_INFO[g].title}</span>
-                  <span className="text-xs font-medium leading-snug">{GAME_INFO[g].text}</span>
+            <div className="choices">
+              {GAME_ORDER.map((g) => (
+                <button key={g} onClick={() => choose(g)}>
+                  {TRIALS[g].art}
+                  <span>
+                    <b>{TRIALS[g].title}</b>
+                    <small>{TRIALS[g].text}</small>
+                  </span>
                 </button>
               ))}
             </div>
-            <div className="flex justify-center gap-2">
-              <button onClick={() => choose('random')} className="btn btn-banana">
-                🎲 Au hasard
+            <div className="row">
+              <button onClick={() => choose('random')} className="btn btn-main">
+                Au hasard
               </button>
               <button onClick={onClose} className="btn">
                 Annuler
               </button>
             </div>
-          </div>
+          </>
         )}
 
-        {phase.kind === 'starting' && (
-          <p className="font-display text-xl font-bold">Préparation…</p>
-        )}
+        {phase.kind === 'starting' && <p className="say">On prépare l’épreuve…</p>}
 
         {phase.kind === 'playing' &&
           // key : une nouvelle partie remonte un composant neuf (état et horloge remis à zéro).
           (isChoice(phase.attack.minigame) ? (
             <ChoiceGame
               key={phase.attack.attackId}
-              id={phase.attack.minigame}
-              label={`${GAME_INFO[phase.attack.minigame].emoji} ${GAME_INFO[phase.attack.minigame].title}`}
               params={phase.attack.params as ChoiceParams}
               onFinish={finish}
               onAbort={onClose}
@@ -367,73 +316,53 @@ export function AttackOverlay({ city, onClose }: { city: City; onClose: () => vo
             />
           ))}
 
-        {phase.kind === 'submitting' && (
-          <p className="font-display text-xl font-bold">Validation par le serveur…</p>
-        )}
+        {phase.kind === 'submitting' && <p className="say">Le serveur compte les points…</p>}
 
         {phase.kind === 'result' && (
-          <div className="relative w-full max-w-sm">
-            {phase.result.effect?.captured && <Confetti />}
-            <Star className="absolute -right-5 -top-7 h-14 w-14 rotate-12" />
-            <Spark className="absolute -left-6 top-16 h-10 w-10" />
-            <div className="card bg-white p-6 text-center">
-              {phase.result.validated ? (
-                <>
-                  <p
-                    className={`mx-auto grid h-24 w-24 -rotate-3 animate-pop place-items-center rounded-2xl border-3 border-ink font-display text-7xl font-bold shadow-pop ${RATING_COLOR[phase.result.rating]}`}
-                  >
-                    {phase.result.rating}
-                  </p>
-                  <p className="mt-3 text-xs font-bold uppercase tracking-wide text-ink/60">
-                    {GAME_INFO[phase.result.minigame].emoji}{' '}
-                    {GAME_INFO[phase.result.minigame].title}
-                  </p>
-                  <p className="mt-2 font-display text-4xl font-bold">
-                    {phase.result.score}
-                    <span className="text-lg font-medium text-ink/50">
-                      {' '}
-                      / {phase.result.maxScore}
-                    </span>
-                  </p>
-                  <GameStats result={phase.result} />
-                  <EffectLine result={phase.result} cityName={city.name} />
-                  <RewardLine result={phase.result} supply={supplyRef.current} />
-                </>
-              ) : (
-                <>
-                  <p className="text-5xl">⚠️</p>
-                  <p className="mt-2 font-display text-2xl font-bold">Partie non validée</p>
-                  <p className="mt-1 text-sm font-medium text-ink/70">
-                    Le serveur n’a pas pu valider cette partie. Réessaie sans interruption.
-                  </p>
-                </>
-              )}
-              <div className="mt-5 flex gap-2">
-                <button
-                  onClick={() => setPhase({ kind: 'choose' })}
-                  className="btn btn-banana flex-1"
-                >
-                  Rejouer
-                </button>
-                <button onClick={onClose} className="btn flex-1">
-                  Fermer
-                </button>
-              </div>
+          <div className="report">
+            {phase.result.validated ? (
+              <>
+                <div className="report-top">
+                  <div className="num">
+                    <p className="muted">{TRIALS[phase.result.minigame].title}</p>
+                    <strong>{phase.result.score}</strong>
+                    <p>points sur {phase.result.maxScore}</p>
+                  </div>
+                  <Seal note={phase.result.rating} />
+                </div>
+                <GameStats result={phase.result} />
+                <EffectLine
+                  result={phase.result}
+                  cityName={city.name}
+                  color={me?.faction?.color ?? '#B8321F'}
+                />
+                <RewardLine result={phase.result} supply={supplyRef.current} />
+              </>
+            ) : (
+              <>
+                <h3>Partie non validée</h3>
+                <p>Le serveur n’a pas pu valider cette partie. Réessaie sans interruption.</p>
+              </>
+            )}
+            <div className="actions">
+              <button onClick={() => setPhase({ kind: 'choose' })} className="btn btn-main">
+                Rejouer
+              </button>
+              <button onClick={onClose} className="btn">
+                Fermer
+              </button>
             </div>
           </div>
         )}
 
         {phase.kind === 'error' && (
-          <div className="card w-full max-w-sm bg-white p-6 text-center">
-            <p className="font-display text-xl font-bold">{phase.message}</p>
-            <div className="mt-4 flex gap-2">
-              <button
-                onClick={() => setPhase({ kind: 'choose' })}
-                className="btn btn-banana flex-1"
-              >
+          <div className="report">
+            <h3>{phase.message}</h3>
+            <div className="actions">
+              <button onClick={() => setPhase({ kind: 'choose' })} className="btn btn-main">
                 Réessayer
               </button>
-              <button onClick={onClose} className="btn flex-1">
+              <button onClick={onClose} className="btn">
                 Fermer
               </button>
             </div>
